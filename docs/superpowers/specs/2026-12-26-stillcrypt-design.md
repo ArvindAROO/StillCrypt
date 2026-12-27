@@ -345,6 +345,26 @@ Before building, check by hand in a scratch vault (results go back into this doc
 
 If 1, 3 or 5 fails, the footer or swap design changes before anything else is built.
 
+### Results (2026-12-27, Obsidian 1.16.2, macOS, `sample-vault/M0 checks/`)
+
+All six pass, so the footer and swap designs stand.
+
+| # | Result | Notes |
+|---|---|---|
+| 1 | Pass | The local graph of `Locked note` shows the link to Other and `#m0tag`, both from the footer only. |
+| 2 | Pass | The base64 block adds no links or tags. |
+| 3 | Pass | Renaming `Other` to `Other 2` rewrote the footer line to `[[Other 2]] #m0tag`, with the tag kept. "Automatically update internal links" was on. |
+| 4 | Pass | `[](Other.md)` became `[](Other%202.md)` on rename, which shows Obsidian tracks it as a link. |
+| 5 | Pass | `mv .stillcrypt/staging/0` over `Swap target.md` with Obsidian open: the new content showed, Home's link and Swap target's backlink both survived, and nothing was reported as deleted. |
+| 6 | Pass | Edit, autosave and close the tab, then replace the file from a terminal and reopen it: only the new content shows, with no conflict prompt. |
+
+What this means for M2 and M4:
+
+- **Markdown footer links get `%20` encoding on rename.** When M2 maps footer links back on unlock, it must URL-decode the targets of Markdown links.
+- **Obsidian writes renamed links in its own "new link format".** In the sample README, `[[M0 checks/Other]]` became `[[Other 2]]` (the shortest unique path). On unlock, M2 must resolve footer links the way Obsidian resolves them, and not expect the path form it wrote.
+- **Rename updates depend on a setting.** Footers only follow renames when Obsidian's "Automatically update internal links" setting is on. M4 should check it and warn when it is off.
+- **Not tested: replacing a file while its tab is open.** M4 still closes or saves open tabs before swapping, as designed.
+
 ## Changes to the requirements
 
 | ID | Change |
