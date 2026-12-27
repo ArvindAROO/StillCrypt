@@ -9,10 +9,12 @@
  */
 import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { crc32, deflateSync } from 'node:zlib';
 import { deriveVaultKeys, type KdfParams } from '../src/core/crypto/keys';
 import { encryptFile } from '../src/core/file-codec';
 import { utf8Encode } from '../src/core/format/bytes';
+import { buildFooter } from '../src/core/footer/footer';
 
 const SAMPLE_PASSWORD = 'stillcrypt sample password';
 /** Fixed so regenerating gives identical bytes. A real vault's salt is random. */
@@ -129,6 +131,7 @@ The locked samples use the password **${SAMPLE_PASSWORD}**. It's only for this s
 - \`Canvas/\` and \`Bases/\` hold non-Markdown files with links inside.
 - \`attachments/\` has PNG, PDF, SVG, WAV and CSV files.
 - \`M0 checks/\` has files already locked by StillCrypt, for the checks below.
+- \`Footer check/\` has locked copies of Home and Project X, for check 7.
 
 ## M0 checks
 
@@ -146,6 +149,7 @@ Record pass or fail for each:
 
    Obsidian should show the new content of Swap target. [[M0 checks/Swap target]] keeps its backlink from Home, and nothing is reported deleted.
 6. **Close, replace, reopen.** Open \`M0 checks/Other\` in a tab, close the tab, replace the file from a terminal with \`printf 'replaced\\n' > "M0 checks/Other.md"\`, then reopen it. It should show "replaced", with no conflict prompt.
+7. **Locked notes keep their outgoing links (M2).** Compare the **Outgoing links** pane of [[Home]] with [[Footer check/Home (locked)]], and of [[Footer check/Project X (plain)]] with [[Footer check/Project X (locked)]]. Each pair should list the same linked notes. Compare tags in the tag pane with the graph's **Tags** filter on. Both Project X copies have the property \`note: "see [[Daily/2026-12-26]] here"\`. Obsidian ignores a link with words around it in a property, so neither copy should list Daily.
 
 Also note how Obsidian shows \`M0 checks/locked-image.png\`, an encrypted attachment (expected: a broken image).
 
@@ -171,7 +175,8 @@ Other formats: ![[document.pdf]] ![[drawing.svg]] ![[sound.wav]] [[data.csv]]
 Daily note: [[Daily/2026-12-26]]. Unicode titles: [[Notes/Unicode ☕ Café]].
 M0: [[M0 checks/Swap target]]
 
-These must NOT count as links (LNK-4): \`[[Inline Code Link]]\`, %%[[Comment Link]]%%, https://obsidian.md
+These must NOT count as links (LNK-4): \`[[Inline Code Link]]\`, https://obsidian.md
+This one counts, as it does in Obsidian: %%[[Comment Link]]%%
 
 \`\`\`js
 // [[Code Block Link]] #not-a-tag
@@ -208,13 +213,17 @@ Budget lives in [[data.csv]]. Diagram: ![[diagram.png]]
 - [x] Kick-off meeting with [[Alice]]
 `;
 
+/** Project X with a text property holding a link among words: does Obsidian count it? (M2 check 7) */
+const PROJECT_X_CHECK = PROJECT_X.replace('status: active\n', 'status: active\nnote: "see [[Daily/2026-12-26]] here"\n');
+
 const DAILY = `# 2026-12-26
 
 - Met [[Alice]] about [[Project X]] #work/meeting
 - Read [[Public/Readme for the world]]
 `;
 
-const notes: Record<string, string | Uint8Array> = {
+/** Plain notes and files of the sample vault, keyed by vault path. Also the footer golden fixtures' source. */
+export const SAMPLE_NOTES: Record<string, string | Uint8Array> = {
 	'README.md': README,
 	'Home.md': HOME,
 	'Alice.md': ALICE,
@@ -246,6 +255,7 @@ const notes: Record<string, string | Uint8Array> = {
 	'attachments/sound.wav': wav(0.5, 440),
 	'M0 checks/Other.md': '# Other\n\nThe target of the locked note\'s footer link. Rename me for check 3.\n',
 	'M0 checks/Swap target.md': '# Swap target\n\nOriginal content. Check 5 replaces this file.\n',
+	'Footer check/Project X (plain).md': PROJECT_X_CHECK,
 	'.stillcrypt/staging/0': '# Swap target\n\nReplaced by a rename from .stillcrypt/staging/0 (check 5).\n',
 };
 
@@ -253,20 +263,25 @@ async function main(): Promise<void> {
 	clean();
 	const diagram = png(96, 64);
 	put('attachments/diagram.png', diagram);
-	for (const [rel, data] of Object.entries(notes)) put(rel, data);
+	for (const [rel, data] of Object.entries(SAMPLE_NOTES)) put(rel, data);
 
 	const keys = await deriveVaultKeys(SAMPLE_PASSWORD, SAMPLE_KDF);
-	const lock = async (rel: string, plaintext: string | Uint8Array, footer: string | null) =>
-		put(rel, await encryptFile(keys, SAMPLE_KDF, rel, typeof plaintext === 'string' ? utf8Encode(plaintext) : plaintext, footer));
+	const lock = async (rel: string, plaintext: string | Uint8Array) => {
+		const bytes = typeof plaintext === 'string' ? utf8Encode(plaintext) : plaintext;
+		const footer = rel.endsWith('.md') ? buildFooter(bytes, { links: true, tags: true }).footer : null;
+		put(rel, await encryptFile(keys, SAMPLE_KDF, rel, bytes, footer));
+	};
 
-	await lock('M0 checks/Locked note.md', '# Locked note\n\nThis text is encrypted. It links to [[Other]] and has the tag #m0tag.\n', '[[Other]] #m0tag');
-	await lock('M0 checks/Markdown link footer.md', '# Markdown link footer\n\nLinks to [Other](Other.md) in Markdown style.\n', '[](Other.md)');
-	await lock('M0 checks/locked-image.png', diagram, null);
+	await lock('M0 checks/Locked note.md', '# Locked note\n\nThis text is encrypted. It links to [[Other]] and has the tag #m0tag.\n');
+	await lock('M0 checks/Markdown link footer.md', '# Markdown link footer\n\nLinks to [Other](Other.md) in Markdown style.\n');
+	await lock('M0 checks/locked-image.png', diagram);
+	await lock('Footer check/Home (locked).md', HOME);
+	await lock('Footer check/Project X (locked).md', PROJECT_X_CHECK);
 
 	process.stdout.write(`sample vault written to ${out}\n`);
 }
 
-main().catch((err: unknown) => {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main().catch((err: unknown) => {
 	process.stderr.write(`${(err as Error).stack ?? String(err)}\n`);
 	process.exit(1);
 });

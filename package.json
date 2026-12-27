@@ -16,7 +16,7 @@
 		"lint": "eslint .",
 		"test": "vitest run",
 		"version": "node version-bump.mjs && git add manifest.json versions.json",
-		"sample-vault": "esbuild scripts/make-sample-vault.ts --bundle --platform=node --format=esm --target=node22 --outfile=dist/scripts/make-sample-vault.mjs --log-level=warning && node dist/scripts/make-sample-vault.mjs"
+		"sample-vault": "esbuild scripts/make-sample-vault.ts --bundle --platform=node --format=esm --target=node22 --outfile=dist/scripts/make-sample-vault.mjs --banner:js=\"import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);\" --log-level=warning && node dist/scripts/make-sample-vault.mjs"
 	},
 	"license": "MIT",
 	"devDependencies": {
@@ -35,7 +35,9 @@
 		"vitest": "^5.1.2"
 	},
 	"dependencies": {
+		"@lezer/markdown": "1.8.3",
 		"@noble/hashes": "^2.5.1",
-		"@scure/base": "^2.5.1"
+		"@scure/base": "^2.5.1",
+		"yaml": "2.9.1"
 	}
 }

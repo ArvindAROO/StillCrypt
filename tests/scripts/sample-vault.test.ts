@@ -7,6 +7,7 @@ import { deriveVaultKeys } from '../../src/core/crypto/keys';
 import { decryptFile, readKdfParams } from '../../src/core/file-codec';
 import { utf8Decode } from '../../src/core/format/bytes';
 import { isLocked } from '../../src/core/format/container';
+import { buildFooter } from '../../src/core/footer/footer';
 
 const SAMPLE_PASSWORD = 'stillcrypt sample password';
 let root: string;
@@ -85,7 +86,13 @@ describe('sample vault generator', () => {
 
 	it('locked samples decrypt with the documented password and carry the expected footers', async () => {
 		const locked = files(a).filter((rel) => isLocked(rel, read(a, rel)));
-		expect(locked.sort()).toEqual(['M0 checks/Locked note.md', 'M0 checks/Markdown link footer.md', 'M0 checks/locked-image.png']);
+		expect(locked.sort()).toEqual([
+			'Footer check/Home (locked).md',
+			'Footer check/Project X (locked).md',
+			'M0 checks/Locked note.md',
+			'M0 checks/Markdown link footer.md',
+			'M0 checks/locked-image.png',
+		]);
 		const keys = await deriveVaultKeys(SAMPLE_PASSWORD, readKdfParams(locked[0]!, read(a, locked[0]!)));
 		const note = await decryptFile(keys, 'M0 checks/Locked note.md', read(a, 'M0 checks/Locked note.md'));
 		expect(note.footer).toBe('[[Other]] #m0tag');
@@ -95,6 +102,21 @@ describe('sample vault generator', () => {
 		const img = await decryptFile(keys, 'M0 checks/locked-image.png', read(a, 'M0 checks/locked-image.png'));
 		expect(img.plaintext).toEqual(read(a, 'attachments/diagram.png'));
 		expect(readFileSync(join(a, 'README.md'), 'utf8')).toContain(SAMPLE_PASSWORD);
+	});
+
+	it('every locked note carries the footer buildFooter gives for its plaintext', async () => {
+		const notes = files(a).filter((rel) => rel.endsWith('.md') && isLocked(rel, read(a, rel)));
+		expect(notes.length).toBeGreaterThan(0);
+		const keys = await deriveVaultKeys(SAMPLE_PASSWORD, readKdfParams(notes[0]!, read(a, notes[0]!)));
+		for (const rel of notes) {
+			const note = await decryptFile(keys, rel, read(a, rel));
+			expect(note.footer, rel).toBe(buildFooter(note.plaintext, { links: true, tags: true }).footer);
+		}
+	});
+
+	it('has a plain twin of the locked Project X for the graph check', () => {
+		expect(existsSync(join(a, 'Footer check/Project X (plain).md'))).toBe(true);
+		expect(readFileSync(join(a, 'Footer check/Project X (plain).md'), 'utf8')).toContain('note: "see [[Daily/2026-12-26]] here"');
 	});
 
 	it('pre-stages the M0 check 5 swap file in .stillcrypt/staging', () => {

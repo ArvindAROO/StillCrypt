@@ -174,7 +174,8 @@ followed, only if a footer applies, by:
 - **Links** (with "Keep backlinks working" on): wikilinks, embeds, Markdown internal links, and links inside properties. They're listed in order of first appearance, deduplicated by (target, subpath).
   - Each is written in its original style (wikilink or Markdown link) with the display alias removed.
   - Embeds are written as plain links (`[[diagram.png]]`, not `![[…]]`) *(designer's call; the spec example showed `![[…]]`)*, so a locked note doesn't render images or transclude other locked notes. The graph is the same.
-  - Excluded (LNK-4): links in code blocks, inline code, `%%comments%%` and HTML, external URLs, and aliases.
+  - Excluded (LNK-4): links in code blocks, inline code and HTML (including `<!-- -->` comments), external URLs, and aliases.
+  - `%%comments%%` are **not** excluded: Obsidian counts the links and tags inside them, and the footer follows Obsidian *(owner's decision, 27 Dec 2026)*. The cost is that a link or tag commented out with `%%` stays readable in a locked note's footer; use `<!-- -->` or inline code to keep it out.
 - **Tags** (with "Keep tags working" on): inline tags and frontmatter `tags`, in order of first appearance, deduplicated, written as `#tag`.
 - **No footer** when both options are off (LNK-2), or when the note has `stillcrypt-links: false` (LNK-7).
 - **Renames while locked (LNK-5)**: on unlock, recompute the expected footer from the decrypted note and compare it entry by entry with the footer on disk.
@@ -185,6 +186,16 @@ followed, only if a footer applies, by:
   - **How it notices**: the header has no footer flags, so every lock decrypts each already-locked note in memory, rebuilds its expected footer and rewrites any mismatch *(designer's call)*.
   - This also repairs hand-edited footers. It's cheap: Lock already holds the key, and AES-GCM takes milliseconds per note.
 - **Other editors later**: all Obsidian syntax lives in `footer/obsidian-syntax.ts`, so supporting another link syntax means replacing one module.
+- **Recognition details (designer's calls, made in M2):**
+  - Links are deduplicated by (kind, target, subpath): a wikilink and a Markdown link to the same name stay separate entries, so a rename rewrites each in its own syntax.
+  - Markdown link targets are percent-decoded for comparison; the footer keeps the note's raw form (and angle brackets), so the graph resolves it exactly as it resolved the note's link.
+  - A property counts as a link only when its whole string value is one wikilink (`owner: "[[Alice]]"`), as in Obsidian; the owner confirmed in Obsidian 1.16.2 that `note: "see [[X]] here"` is not a link. YAML keys and unquoted `[[x]]` (a nested list in YAML) do not count.
+  - HTML comments (`<!-- -->`) and processing instructions are excluded like HTML. A link that runs into code or HTML is not a link.
+  - CRLF notes are parsed as a same-length copy with each CR before LF read as a space, so they give the same footer as their LF twin.
+  - Frontmatter tags come from `tags`, as a list or a comma/space-separated string.
+  - Not counted: reference-style Markdown links, same-note links (`[[#Heading]]`), and anything inside an unclosed code fence.
+  - Invalid frontmatter YAML gives no footer at all, so a note that meant to opt out can't leak.
+- **Rename reports** (the note unlocks unchanged): `entry-count`, `entry-changed`, `conflicting-renames`, `footer-not-expected`, `not-utf8`, and `verify-failed` (after rewriting, the rebuilt footer must equal the disk footer). A note that is not valid UTF-8 is never rewritten.
 
 ## 9. Scope rules and vault config
 
@@ -361,9 +372,17 @@ All six pass, so the footer and swap designs stand.
 What this means for M2 and M4:
 
 - **Markdown footer links get `%20` encoding on rename.** When M2 maps footer links back on unlock, it must URL-decode the targets of Markdown links.
-- **Obsidian writes renamed links in its own "new link format".** In the sample README, `[[M0 checks/Other]]` became `[[Other 2]]` (the shortest unique path). On unlock, M2 must resolve footer links the way Obsidian resolves them, and not expect the path form it wrote.
+- **Obsidian writes renamed links in its own "new link format".** In the sample README, `[[M0 checks/Other]]` became `[[Other 2]]` (the shortest unique path). This needs no link resolution: renames map the literal old target to the literal new target, by position in the footer, so whatever form Obsidian writes is carried into the note as written.
 - **Rename updates depend on a setting.** Footers only follow renames when Obsidian's "Automatically update internal links" setting is on. M4 should check it and warn when it is off.
 - **Not tested: replacing a file while its tab is open.** M4 still closes or saves open tabs before swapping, as designed.
+
+### M2 check 7 (2026-12-27, Obsidian 1.16.2): locked footers against the unlocked graph
+
+Pass. The locked copies of Home and Project X keep the same outgoing note links as their originals. The local graphs differ only where expected:
+
+- **Notes that link to Home** (`Readme for the world`, `With BOM`) appear only around the original, because a locked copy has no incoming links.
+- **`[[Comment Link]]` inside `%%…%%`** is a link to Obsidian, and was missing from the locked copy. The owner chose to follow Obsidian, so `%%` comments now count (§8). Obsidian counting links and tags in `%%` comments is long-standing, intended behaviour: [Links that do not affect graph](https://forum.obsidian.md/t/links-that-do-not-affect-graph/28851), [Option to exclude comments from search](https://forum.obsidian.md/t/option-to-exclude-comments-from-search/27631). Links in HTML comments don't count.
+- **A property with words around a link** (`note: "see [[Daily/2026-12-26]] here"`) is not a link to Obsidian, so StillCrypt counts a property only when its whole value is one wikilink. This is intended Obsidian behaviour, not a bug: [Links not recognized when substrings of text Properties](https://forum.obsidian.md/t/links-not-recognized-when-substrings-of-text-properties/72602) was closed as unsupported, and [Allow mixing text and links in string fields](https://forum.obsidian.md/t/properties-bases-parse-render-markdown-in-text-properties-allow-mixing-text-and-links-in-string-fields/66542) is an open feature request. If Obsidian adds it, the rule (`WHOLE_VALUE_LINK`) and the golden footers change with it, which is a footer format change.
 
 ## Changes to the requirements
 

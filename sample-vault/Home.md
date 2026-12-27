@@ -12,7 +12,8 @@ Other formats: ![[document.pdf]] ![[drawing.svg]] ![[sound.wav]] [[data.csv]]
 Daily note: [[Daily/2026-12-26]]. Unicode titles: [[Notes/Unicode ☕ Café]].
 M0: [[M0 checks/Swap target]]
 
-These must NOT count as links (LNK-4): `[[Inline Code Link]]`, %%[[Comment Link]]%%, https://obsidian.md
+These must NOT count as links (LNK-4): `[[Inline Code Link]]`, https://obsidian.md
+This one counts, as it does in Obsidian: %%[[Comment Link]]%%
 
 ```js
 // [[Code Block Link]] #not-a-tag

@@ -13,6 +13,7 @@ The locked samples use the password **stillcrypt sample password**. It's only fo
 - `Canvas/` and `Bases/` hold non-Markdown files with links inside.
 - `attachments/` has PNG, PDF, SVG, WAV and CSV files.
 - `M0 checks/` has files already locked by StillCrypt, for the checks below.
+- `Footer check/` has locked copies of Home and Project X, for check 7.
 
 ## M0 checks
 
@@ -30,6 +31,7 @@ Record pass or fail for each:
 
    Obsidian should show the new content of Swap target. [[M0 checks/Swap target]] keeps its backlink from Home, and nothing is reported deleted.
 6. **Close, replace, reopen.** Open `M0 checks/Other` in a tab, close the tab, replace the file from a terminal with `printf 'replaced\n' > "M0 checks/Other.md"`, then reopen it. It should show "replaced", with no conflict prompt.
+7. **Locked notes keep their outgoing links (M2).** Compare the **Outgoing links** pane of [[Home]] with [[Footer check/Home (locked)]], and of [[Footer check/Project X (plain)]] with [[Footer check/Project X (locked)]]. Each pair should list the same linked notes. Compare tags in the tag pane with the graph's **Tags** filter on. Both Project X copies have the property `note: "see [[Daily/2026-12-26]] here"`. Obsidian ignores a link with words around it in a property, so neither copy should list Daily.
 
 Also note how Obsidian shows `M0 checks/locked-image.png`, an encrypted attachment (expected: a broken image).
 
