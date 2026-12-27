@@ -1,0 +1,31 @@
+# editors and local tool settings
+.vscode
+*.iml
+.idea
+.DS_Store
+.claude/settings.local.json
+
+# node
+node_modules/
+coverage/
+
+# build output (released via GitHub, not committed)
+main.js
+*.map
+dist/
+
+# obsidian
+data.json
+.obsidian-cache/
+
+# python reference
+reference/python/.venv/
+__pycache__/
+.pytest_cache/
+
+# superpowers workspace
+.superpowers/
+
+# sample vault: your Obsidian settings and trash for it
+sample-vault/.obsidian/
+sample-vault/.trash/

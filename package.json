@@ -1,0 +1,41 @@
+{
+	"name": "stillcrypt",
+	"version": "0.1.0",
+	"description": "Lock and unlock an Obsidian vault with a password; unchanged notes encrypt to identical bytes.",
+	"main": "main.js",
+	"type": "module",
+	"private": true,
+	"engines": {
+		"node": ">=24"
+	},
+	"scripts": {
+		"dev": "node esbuild.config.mjs",
+		"build": "tsc -noEmit -skipLibCheck && node esbuild.config.mjs production",
+		"build:tools": "node esbuild.tools.mjs production",
+		"typecheck": "tsc -noEmit",
+		"lint": "eslint .",
+		"test": "vitest run",
+		"version": "node version-bump.mjs && git add manifest.json versions.json",
+		"sample-vault": "esbuild scripts/make-sample-vault.ts --bundle --platform=node --format=esm --target=node22 --outfile=dist/scripts/make-sample-vault.mjs --log-level=warning && node dist/scripts/make-sample-vault.mjs"
+	},
+	"license": "MIT",
+	"devDependencies": {
+		"@eslint/js": "^9.39.5",
+		"@inquirer/password": "^7.0.3",
+		"@types/node": "^24.19.5",
+		"esbuild": "^0.28.2",
+		"eslint": "^9.39.5",
+		"eslint-plugin-obsidianmd": "^0.6.0",
+		"fast-check": "^5.0.1",
+		"globals": "^17.15.1",
+		"jiti": "^2.7.0",
+		"obsidian": "^1.16.0",
+		"typescript": "^5.9.3",
+		"typescript-eslint": "^8.77.0",
+		"vitest": "^5.1.2"
+	},
+	"dependencies": {
+		"@noble/hashes": "^2.5.1",
+		"@scure/base": "^2.5.1"
+	}
+}

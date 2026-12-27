@@ -1,0 +1,373 @@
+# StillCrypt v1: design
+
+26 Dec 2026 · status: draft for approval (all open questions answered)
+
+This document turns `StillCrypt write-up and requirements.md` (the "requirements doc") into a buildable design. It records every decision made in the design conversation. Where it differs from the requirements doc, this document wins, and the changes are listed in [Changes to the requirements](#changes-to-the-requirements). Calls made by the designer rather than the owner are marked *(designer's call)*.
+
+## 1. Intent
+
+StillCrypt is a desktop Obsidian plugin that locks and unlocks a whole vault with a password. The vault travels between machines **only through Git**. The owner wants the Git remote to be safe to leak, publish by accident, lose with an account or device, or be scraped for AI training, while Git still shows only the notes that actually changed.
+
+What sets it apart: **an unchanged note encrypts to the same bytes every time**, so Git diffs stay meaningful, and **the graph can survive locking** through an optional plaintext footer of links and tags.
+
+It is a personal, open-source tool, not an enterprise product. Anyone holding the password must be able to decrypt the vault with **ordinary third-party code**, without StillCrypt.
+
+## 2. Goals, non-goals, anti-goals
+
+**Goals (v1)**
+- Lock/unlock a vault in place from a side panel; byte-identical output for unchanged notes.
+- Every locked file decrypts from itself plus the password. No key file, no config file needed.
+- All-or-nothing lock/unlock across the vault, with crash recovery.
+- Optional link/tag footer so the graph works while locked; renames made while locked carry into the note on unlock.
+- Permanent include/exclude rules for what gets encrypted.
+- Commit, or commit and push, from the panel, always committing a locked vault.
+- A read-only consistency check (fsck).
+- A published file format, test vectors, and standalone decryptors.
+
+**Non-goals (v1)**: mobile; Obsidian Sync; hiding filenames, folders or sizes; in-memory decryption (that's v2); sharing between users; secure erasure of old plaintext; three-way merging of a note edited on two machines (it becomes a conflict copy, see section 12); tamper resistance against someone with write access to the repo (personal use, so tampering is out of scope).
+
+**Later (after v1, owner's wish)**: encrypt or decrypt a single selected file, for example from the file menu. This deliberately creates a Mixed vault, so it must follow the Mixed-state rules in section 10: the Commit button locks it again before committing, and the pre-commit hook blocks it.
+
+**Anti-goals (a failure even if it "works")**
+- A note left half-written, or plaintext and ciphertext of the same note both lost.
+- A vault that can't be decrypted because one auxiliary file was deleted.
+- Files that churn in Git without the user editing them (from a plugin update, an Obsidian update, or a settings round-trip).
+- Plaintext reaching a Git commit through the panel's commit button.
+- A format only StillCrypt can read.
+
+## 3. What it protects (updated)
+
+| Situation | Protected? |
+|---|---|
+| Git remote, clone, backup or scrape of commits made while locked | Yes, note contents |
+| Lost laptop, vault locked | Mostly; deleted plaintext may be recoverable from disk, so use full-disk encryption |
+| Lost laptop, vault unlocked | No |
+| Malware or another plugin while unlocked | No |
+| Filenames, folders, file sizes, commit messages (paths only) | No, visible |
+| Link targets and tags | Only when their footer options are off |
+| Whether two files or versions are identical | No, the cost of repeatable ciphertext |
+| An old password after a password change | No. Old commits still open with the old password; only new commits use the new one |
+| Offline password guessing against a leaked repo | Slowed by PBKDF2 (about 15k guesses/s per GPU at 600k rounds). A strong 12+ character password is required |
+
+## 4. Approaches considered
+
+### 4.1 Key model (owner picked **A**)
+
+- **A. Password-derived key, self-describing files (picked).** Each file's header carries the version, KDF settings and the vault salt. Password + salt → key. Any single file + password decrypts. Cost: changing the password re-encrypts every locked file once.
+- **B. Master key wrapped into every file header.** Survives key-file loss, but a password change rewrites every header anyway, so it keeps the complexity without the benefit.
+- **C. An existing format (age, OpenPGP symmetric).** Stock tools could decrypt, but both assume random salts and keys. A repeatable age needs nonce reuse in its key wrapping, which breaks its security; repeatable OpenPGP means hand-building packets. Rejected; third-party decryption comes from a published format instead.
+- The requirements doc's original design (random master key in `stillcrypt-keys.json`) was rejected: one deletable file is a single point of failure.
+
+### 4.2 Cipher (owner picked **AES-256-GCM with a synthetic IV**)
+
+- **AES-256-GCM, IV = HMAC of the content (picked).** Meets ENC-1. Decryption is plain AES-GCM, which every platform has (Web Crypto, Node, Python, Go, Rust, Java). The repeatable step is our own small construction (the git-crypt pattern) and must be pinned down by independent test vectors.
+- **AES-256-GCM-SIV (RFC 8452) via `@noble/ciphers`.** The standard does the synthetic-IV step for us, but few platforms can decrypt it. Deferred ("not yet"). The header's suite byte leaves room to add it later.
+
+### 4.3 Code structure (owner picked **1**)
+
+- **1. Obsidian-free core with thin adapters (picked).** Format, crypto, footer, scope, transactions and fsck live in a core with no Obsidian imports. One implementation serves the plugin, the CLI tools and v2. It's testable in plain Node with fault injection, and Obsidian API churn is contained in a few adapter files. It also keeps VS Code and other file-based editors possible later.
+- **2. The usual plugin layout.** A faster first week, but logic mixes with Obsidian calls: big Obsidian fakes, decryptor copies that drift, v2 as a rewrite.
+- **3. Separate npm packages.** Excessive for now. Option 1 can be split this way later without a rewrite.
+
+## 5. Architecture
+
+```
+src/core/          no 'obsidian' imports (ESLint no-restricted-imports enforces this)
+  format/          container + header encode/decode, strict validation, versioned
+  crypto/          KDF, HKDF subkeys, synthetic IV, AES-GCM (Web Crypto)
+  footer/          note → footer; footer diff → rename map → rewritten note
+    obsidian-syntax.ts   the only place that knows [[ ]], ![[ ]], #tag, %% %%
+  scope/           include/exclude rules (picomatch), always-excluded paths
+  config/          stillcrypt.json schema, read/validate/write
+  txn/             plan, journal, staging, commit marker, swap, recovery
+  fsck/            read-only checks, results, suggested repairs
+  state.ts         vault state from a scan
+  ports.ts         FileStore, GitRunner, Clock, Progress interfaces
+src/node/          Node implementations: fs FileStore (fsync, rename), simple-git GitRunner
+src/plugin/        Obsidian layer: main.ts (lifecycle only), side panel ItemView,
+                   modals, open-note guard, idle timer, device settings
+tools/             CLIs built from core with esbuild: stillcrypt-decrypt, stillcrypt-check
+reference/python/  independent decryptor (uses `cryptography`), also generates test vectors
+docs/FORMAT.md     the file-format specification
+test-vectors/      fixed inputs and expected outputs, used by TS and Python tests
+```
+
+**Libraries (rule: use a maintained library wherever one exists)**
+
+| Need | Choice |
+|---|---|
+| Encryption, PBKDF2, HKDF, HMAC | Web Crypto (built in) |
+| Git | `simple-git` (calls the user's installed `git`, as Obsidian Git does) |
+| Markdown structure: code blocks, inline code, HTML | `@lezer/markdown` (pinned) |
+| Frontmatter / properties | `yaml` |
+| Globs | `picomatch` |
+| Atomic single-file write (`stillcrypt.json`) | `write-file-atomic` |
+| Property-based tests | `fast-check` (dev only) |
+| End-to-end tests in real Obsidian | `wdio-obsidian-service` (as Templater does) |
+| Unit tests | `vitest` |
+| Build / lint | esbuild, TypeScript strict, `eslint-plugin-obsidianmd`, per the official sample plugin |
+
+Custom code only where no library exists: the file format, the synthetic-IV construction, Obsidian link/tag recognition on top of lezer, footer rename mapping, and the multi-file transaction. Single-instance locking uses Node's exclusive file create (`wx`), not a library: `proper-lockfile` is unmaintained since 2022.
+
+**Memory rule (owner's requirement)**: nothing ever loads the whole vault into memory. Every file is a separate event: read, processed and written on its own, so memory is bounded by the largest single file. Scans keep only paths and metadata; files that are only copied are streamed. This applies to the CLI, lock, unlock, staging, verification, footer rewrites, fsck and Git preparation.
+
+Packaging follows the official sample plugin: `manifest.json` with `isDesktopOnly: true`, one bundled `main.js`, npm, release tags without a `v`, and `versions.json`.
+
+## 6. Keys and cryptography
+
+- **Password**: UTF-8 of the NFC-normalized password *(designer's call: the same password typed on macOS and Windows must give the same key)*. Minimum 12 characters at setup and password change.
+- **Root key**: `PBKDF2-HMAC-SHA256(password, salt, iterations, 32 bytes)`. Defaults: 600,000 iterations, 16-byte random salt. **One salt per vault**, not per file: per-file salts would cost 5,000 KDF runs per lock and break repeatability.
+- **Subkeys** via HKDF-SHA256 from the root key, empty salt, distinct `info` strings:
+  - `"stillcrypt/v1/enc"` → AES-256-GCM key
+  - `"stillcrypt/v1/iv"` → HMAC-SHA256 key for the synthetic IV
+  - `"stillcrypt/v1/fp"` → HMAC-SHA256 key for journal fingerprints (ATM-7)
+  - `"stillcrypt/v1/check"` → HMAC-SHA256 key for the password check value
+- **Encrypt** (plaintext = exact original file bytes, never re-encoded text):
+  - `aad = header bytes before the IV`
+  - `iv = HMAC-SHA256(K_iv, aad ‖ plaintext)[0..12]`
+  - `ct‖tag = AES-256-GCM(K_enc, iv, plaintext, aad)`
+- **Decrypt**: plain AES-GCM with the stored IV. StillCrypt and the reference decryptor then recompute the IV and reject on mismatch. Third-party code may skip that check.
+- **Not bound into the encryption**: the file path. Renamed or moved locked files must still decrypt. Swapping two locked files' contents goes undetected; that's accepted.
+- **Password check** (ENC-6): if any encrypted file exists, try to decrypt one before changing anything. Otherwise compare against `check` in `stillcrypt.json`: `HMAC-SHA256(K_check, "stillcrypt-check")`, base64. This is no more of a guessing oracle than any ciphertext's GCM tag. If neither exists, this is first setup, and the confirm field is required.
+- **Keys in memory**: kept only while "Remember until Obsidian closes" is on; otherwise discarded after each operation. Never logged, never in plugin settings (ENC-8).
+
+## 7. File format
+
+The format is specified normatively in `docs/FORMAT.md`; this section is its outline. Container bytes written by StillCrypt always use LF line endings. The original line endings live inside the ciphertext. Readers also accept CRLF in the container *(designer's call)*, in case a Git line-ending setting rewrote it; see the `.gitattributes` rule in section 12.
+
+**Payload** (binary, then base64):
+
+| Offset | Size | Field |
+|---|---|---|
+| 0 | 1 | format version = `1` |
+| 1 | 1 | suite = `1` (PBKDF2-HMAC-SHA256 / HKDF-SHA256 / HMAC-SHA256 synthetic IV / AES-256-GCM) |
+| 2 | 4 | PBKDF2 iterations, uint32 big-endian (readers accept 600,000 to 10,000,000) |
+| 6 | 16 | vault salt |
+| 22 | 12 | IV |
+| 34 | n+16 | ciphertext ‖ GCM tag |
+
+AAD = bytes 0–21. There are no footer or scope flags in the header *(designer's call)*: toggling footer options must not change the encrypted block. Readers reject unknown versions or suites, out-of-range iterations, and non-canonical base64 (the strictness Meld Encrypt uses).
+
+**Locked Markdown note** (`.md`). The file is exactly:
+
+````text
+```stillcrypt-v1
+<base64 payload, wrapped at 76 characters per line>
+```
+````
+
+followed, only if a footer applies, by:
+
+```text
+%%stillcrypt-links%%
+[[Project X]] [[Alice#Meeting]] [[diagram.png]] #finance
+```
+
+- A file is "locked" if and only if its bytes start with ```` ```stillcrypt-v1\n ```` (or `\r\n`).
+- Base64 never contains `[`, `#` or `%`, and it sits inside a code fence, so the block adds no links or tags.
+
+**Locked attachment** (any other extension, only with "Encrypt attachments" on). The file is exactly `stillcrypt-v1\n` followed by the raw payload bytes, under its original name. Obsidian shows it as broken while locked; that's expected.
+
+## 8. Footer (graph while locked)
+
+- **Built purely from the plaintext and the vault's footer options**, never from Obsidian's metadata cache, so an Obsidian update can't change file bytes. The lezer version is pinned. Footer fixtures in tests catch parser drift, and a change to footer output is treated as a format change.
+- **Links** (with "Keep backlinks working" on): wikilinks, embeds, Markdown internal links, and links inside properties. They're listed in order of first appearance, deduplicated by (target, subpath).
+  - Each is written in its original style (wikilink or Markdown link) with the display alias removed.
+  - Embeds are written as plain links (`[[diagram.png]]`, not `![[…]]`) *(designer's call; the spec example showed `![[…]]`)*, so a locked note doesn't render images or transclude other locked notes. The graph is the same.
+  - Excluded (LNK-4): links in code blocks, inline code, `%%comments%%` and HTML, external URLs, and aliases.
+- **Tags** (with "Keep tags working" on): inline tags and frontmatter `tags`, in order of first appearance, deduplicated, written as `#tag`.
+- **No footer** when both options are off (LNK-2), or when the note has `stillcrypt-links: false` (LNK-7).
+- **Renames while locked (LNK-5)**: on unlock, recompute the expected footer from the decrypted note and compare it entry by entry with the footer on disk.
+  - **Same number of entries, and each changed entry differs only in its target**: build a map from old target to new target and rewrite every matching link in the note, keeping its alias, subpath, embed marker and link style.
+  - **Anything else**: unlock the note unchanged and report it.
+  - Git shows every footer and note change, and the owner accepts Git as the audit trail. There's no extra "new target must exist" check.
+- **Footer options changed**: the next lock rewrites only the footers of already-locked notes. The encrypted block stays byte-identical.
+  - **How it notices**: the header has no footer flags, so every lock decrypts each already-locked note in memory, rebuilds its expected footer and rewrites any mismatch *(designer's call)*.
+  - This also repairs hand-edited footers. It's cheap: Lock already holds the key, and AES-GCM takes milliseconds per note.
+- **Other editors later**: all Obsidian syntax lives in `footer/obsidian-syntax.ts`, so supporting another link syntax means replacing one module.
+
+## 9. Scope rules and vault config
+
+`stillcrypt.json` lives in the vault root and is committed. It holds everything that affects file bytes, so every machine behaves the same:
+
+```json
+{
+  "version": 1,
+  "kdf": { "salt": "<base64>", "iterations": 600000 },
+  "check": "<base64>",
+  "scope": { "mode": "exclude", "patterns": ["Public/**"] },
+  "attachments": false,
+  "footer": { "links": true, "tags": false }
+}
+```
+
+- `scope.mode` is `"exclude"` (encrypt everything except the patterns) or `"include"` (encrypt only the patterns). Patterns are picomatch globs relative to the vault root.
+- **Always excluded**: `.obsidian/`, `.git/`, `.stillcrypt/`, `stillcrypt.json`, `.gitignore`, and dot-files/folders generally.
+- **Markdown by default.** `attachments: true` encrypts **every other in-scope file** in the vault too: canvas, bases, images, PDFs and everything else (owner's decision). Those use the attachment container and drop out of the graph while locked (SCP-2).
+- **Rules are permanent** (owner's decision). Lock encrypts every in-scope plaintext file. Unlock decrypts every encrypted file whatever the rules say. A locked file that has fallen out of scope stays locked until the next unlock *(designer's call)*.
+- **Losing `stillcrypt.json` costs no data.** While locked, the salt and iterations are recovered from file headers. While fully unlocked, a new salt is created at the next lock, so every file changes once (a one-off churn). It is also in Git history.
+- **The headers are the truth.** If encrypted files disagree on the salt with each other or with the config, operations refuse and fsck reports it. This catches running setup twice on a fresh clone. Setup on a vault that already has locked files reads their salt and asks for the existing password.
+- **Device-only settings** (Obsidian plugin data): "Remember until Obsidian closes" and "Lock after idle time".
+
+## 10. Vault state
+
+State comes from a scan, not from stored flags:
+
+| State | Condition |
+|---|---|
+| Recovering | `.stillcrypt/journal.json` exists |
+| Locked | No in-scope plaintext files (encrypted files may exist) |
+| Unlocked | No encrypted files |
+| Mixed | Both in-scope plaintext and encrypted files exist. For example, a note created while locked, or a locked note pulled into an unlocked vault |
+
+Out-of-scope plaintext never counts. **In Mixed, the main button reads Lock** *(designer's call: the safe direction)*. Lock never re-encrypts an already-encrypted file (owner's decision).
+
+## 11. Operations and atomicity
+
+All operations go through one transaction engine in `core/txn`, with working files in `.stillcrypt/` (a dot-folder, so Obsidian ignores it). The plugin adds `.stillcrypt/` to `.gitignore`, because staging holds plaintext during an unlock.
+
+**Steps (lock, unlock, password change and footer rewrite all share them):**
+
+1. **Acquire** `.stillcrypt/op.lock` with an exclusive create, holding the process ID and start time (ATM-6). A lock whose process is dead counts as stale and can be taken over.
+2. **Guard open notes**: save every open Markdown view, close note tabs, and remember them to reopen afterwards *(designer's call; the owner didn't object)*. While the operation runs, the panel shows progress and blocks other actions.
+3. **Plan**: scan, apply the scope rules, and list (path, action) for every file to change. Write `journal.json`: for each file, path, size, mtime, and the keyed fingerprint `HMAC(K_fp, bytes)` (ATM-7: no unkeyed hashes).
+4. **Stage**: write each new version to `.stillcrypt/staging/<index>` and fsync it.
+5. **Verify** (ATM-2): re-read each staged file and decrypt or round-trip it. It must reproduce the expected bytes and, for encryption, the IV must recompute. Any failure, or any file that can't be read, cancels the whole operation (ATM-4).
+6. **Re-check originals** (ATM-5): the size, mtime and fingerprint of each must still match the journal. Any change cancels, and the edit survives. Vault `modify` events during the operation also cancel it.
+7. **Commit**: write `.stillcrypt/COMMITTED`, then fsync the file and its directory. This is the point of no return.
+8. **Swap**: rename each staged file over its original, after a final stat check of the original. This is an atomic rename on the same volume. On Windows, retry briefly on `EBUSY`/`EPERM`.
+9. **Clean up**: fsync the touched directories, delete the staging folder, `COMMITTED` and the journal, release the lock, and reopen the remembered tabs.
+
+**Recovery** runs on `onLayoutReady`, before the panel accepts anything (ATM-3). It is idempotent.
+
+- **No `COMMITTED`** (rollback): delete the staging folder and the journal. The originals were never touched.
+- **`COMMITTED` present** (roll forward): for each journal entry whose staged file still exists, check that the original still matches the journal's size and mtime, then rename. Entries already swapped are skipped.
+- **An original no longer matches**: stop and report it as a conflict, and offer the password for an exact fingerprint check. Recovery doesn't need the password unless something doesn't match.
+
+**Password change**:
+- While unlocked: update only `kdf` and `check` in `stillcrypt.json`.
+- While locked or mixed: one transaction re-encrypts every locked file under the new salt and key, so every file changes once.
+
+## 12. Git integration
+
+- **Commit** and **Commit and push** buttons, enabled when the vault is a Git repository (`simple-git` `checkIsRepo`).
+- **Flow**:
+  1. If any in-scope plaintext exists, run Lock.
+  2. Re-scan; refuse if any in-scope plaintext or a journal remains.
+  3. `git add -A -- <vault path>` (`.gitignore` is respected). Only the vault is staged, even when it sits inside a bigger repository *(designer's call)*.
+  4. If nothing is staged, say so and stop.
+  5. Commit.
+  6. Push if asked.
+  7. If the keys are remembered, unlock again; otherwise stay locked *(designer's call)*.
+- **Commit message** is built only from paths in `git status`: subject `StillCrypt: 3 changed, 1 added, 1 deleted`, body listing the paths. It never contains note contents and never uses AI.
+- Push errors (authentication, non-fast-forward) are shown as they come from git.
+- **Pull** (owner's decision): enabled only while the vault is Locked; runs `git pull --no-rebase`.
+  - Repeatable encryption means a note unchanged on both machines has identical bytes on both, so it merges cleanly. Only notes edited on both machines conflict.
+  - **Conflicting encrypted file** *(designer's call)*: keep the local version in place, write the remote version beside it as `<name> (remote conflict).md` (still encrypted), and commit the merge. The user compares the two after unlocking. Git can't merge ciphertext, and no library can either without the key.
+- **`.gitattributes`**: setup adds `* -text` *(designer's call)*, so Git never rewrites line endings. Without it, `core.autocrlf` on Windows would change stored bytes, breaking ENC-3 and corrupting small attachment containers that Git mistakes for text. If the file already has rules, setup shows the line to add instead of editing it.
+- **First use on a machine** (setup inspects the repository before creating anything):
+
+| Situation | What setup does |
+|---|---|
+| No Git repository, or no remote | Normal setup: new salt, confirm password |
+| The remote branch has a `stillcrypt.json` (vault already encrypted on another machine) | **Join**: `git fetch`, read salt and `check` from `origin/<branch>:stillcrypt.json`, ask for the existing password and verify it, write the config locally, Lock the local vault with that key, then Pull. Local notes that match the remote encrypt to identical bytes; only genuinely different notes become conflict copies |
+| The local vault already has locked files | Read the salt from their headers and ask for the existing password (section 9) |
+| The repository has plaintext history (commits from before StillCrypt) | Warn that **earlier commits stay readable** on the remote and in every clone; encryption protects only new commits. **Warn only** (owner's decision): explain the risk and point to `git filter-repo` or a new repository; never touch history |
+- **Optional pre-commit hook (ATM-8, should)**: refuses to overwrite an existing hook and shows how to chain it instead. Installs a hook that runs the `stillcrypt-check` CLI (built from core; needs Node). It blocks commits while a journal exists or in-scope plaintext exists, which also covers commits from other tools such as Obsidian Git.
+- **SCP-3 reworded**: the plugin makes no network requests itself; push is done by the user's own `git`.
+
+## 13. Side panel
+
+The side panel is an `ItemView` in the right sidebar. Changes from the requirements doc are in bold.
+
+| Control | Behaviour |
+|---|---|
+| Status | Locked / Unlocked / Mixed / Recovering, with file counts |
+| Password | Cleared after every use; Enter runs the main button |
+| Confirm password | Shown at first setup and password change; 12 characters minimum |
+| Lock / Unlock | Main button; disabled during an operation or recovery |
+| Keep backlinks working | On by default; vault setting |
+| Keep tags working | Off by default; vault setting |
+| Encrypt attachments | Off by default; vault setting. **On means every non-Markdown file in scope** |
+| **Scope rules** | **Mode (exclude/include) plus a pattern list; vault setting (replaces "Excluded folders")** |
+| Remember until Obsidian closes | Off by default; device setting |
+| Lock after idle time | Off by default; minutes with no keyboard or mouse input in Obsidian; needs "Remember" |
+| **Commit / Commit and push / Pull** | **Section 12; Pull only while Locked** |
+| Check vault | Runs fsck and lists the results |
+| Change password | **Warns that a locked vault will be fully re-encrypted once** |
+| Export recovery key *(should)* | **Shows the derived root key (base32, grouped) after the password and a warning** |
+| **Use recovery key *(should)*** | **Unlocks with the root key; can then set a new password** |
+
+With both footer options off, the panel says that entire files will be encrypted and the graph will show no connections. While unlocked, it shows a reminder that the vault is unlocked; there is no lock-on-quit option.
+
+## 14. Consistency check (fsck)
+
+Read-only. Repairs are offered separately, with confirmation (FSK-1). Each result names the file, the problem and a suggested action (FSK-5).
+
+- **Without the password**: vault state; an unfinished journal or leftover staging; malformed containers or headers; salt or iteration disagreement across files or with the config; in-scope plaintext in a vault that is otherwise locked; out-of-scope encrypted files.
+- **With the password**: decrypt every file in memory and recompute each IV; report failures (FSK-3); report footers that don't match what the note implies (FSK-4).
+- **Example repairs**: lock stray plaintext, delete orphaned staging, run recovery.
+
+## 15. Third-party decryption
+
+- `docs/FORMAT.md`: the normative byte-level spec, KDF and HKDF parameters, and the exact `info` strings.
+- `test-vectors/`: password, salt, plaintexts (including CRLF, BOM, empty, binary and non-UTF-8) and expected files.
+- `tools/stillcrypt-decrypt`: Node CLI with no runtime dependencies, built from core; decrypts a vault or a single file to stdout or a target folder.
+- `reference/python/`: an **independent** implementation written from FORMAT.md. It generates and checks the test vectors, which is the main guard against a bug in our synthetic-IV code.
+
+## 16. Testing
+
+- **Unit (vitest, plain Node)**: format strictness; crypto against the test vectors; footer fixtures; rename mapping; scope rules; config validation.
+- **Property tests (fast-check)**:
+  - lock→unlock→lock is byte-identical (ENC-2);
+  - unlock restores exact bytes, for any bytes including CRLF, BOM and invalid UTF-8 (ENC-3);
+  - different plaintexts get different IVs.
+- **Fault injection**: a FileStore wrapper that throws after operation N. For every N of a lock and of an unlock: crash, run recovery (twice), and assert the full old or the full new state (ATM-1, ATM-3). Also edit a file mid-operation and assert the operation cancels and the edit survives (ATM-5).
+- **End-to-end (wdio-obsidian-service, real Obsidian)**:
+  - the three "Check first" behaviours;
+  - the graph's `resolvedLinks` are equal locked and unlocked (LNK-3);
+  - a rename while locked is correct after unlock (LNK-5);
+  - the open-note guard;
+  - the panel flows.
+- **Acceptance**: the requirements doc's table, plus "commit leaves no plaintext in HEAD" and "deleting `stillcrypt.json` while locked loses nothing".
+- **Benchmark**: lock 5,000 typical notes, with a target under 60 s on an SSD (SCP-5, measured, not asserted).
+
+## 17. First task: a throwaway spike
+
+Before building, check by hand in a scratch vault (results go back into this document):
+
+1. Footer links appear in the graph.
+2. Text in the `stillcrypt-v1` block adds no links or tags.
+3. Renaming a note updates the footer link.
+4. A Markdown link with empty text, `[](Note.md)`, counts in the graph.
+5. Obsidian treats a rename from `.stillcrypt/staging/…` over a note as a modification of that note, not a delete plus a create that would break links.
+6. Saving and closing open note tabs, then reopening them, behaves as expected.
+
+If 1, 3 or 5 fails, the footer or swap design changes before anything else is built.
+
+## Changes to the requirements
+
+| ID | Change |
+|---|---|
+| ENC-5 | Settings are recorded in every file header (KDF and suite) and in `stillcrypt.json` |
+| ENC-6 | Checked against an existing encrypted file, or the `check` value |
+| ENC-7 | **Rewritten**: a password change re-encrypts every locked file once; while unlocked it only updates the config |
+| ENC-9 | The recovery key is the derived root key; still a "should" |
+| ENC-10 | **Removed** (there is no key file). Replaced by: every locked file must be decryptable from itself plus the password |
+| SCP-1 | "Folders chosen by the user" becomes the scope rules (include/exclude globs) in `stillcrypt.json` |
+| SCP-3 | The plugin makes no network requests; push runs the user's `git` |
+| LNK footer | Embeds appear as plain links |
+| New GIT-1 | Commit and commit-and-push from the panel, always committing a locked vault, with path-only messages |
+| New GIT-2 | Pull from the panel, only while Locked; conflicting encrypted files become conflict copies |
+| New GIT-3 | First use on a machine detects an already-encrypted remote and joins it with the existing salt and password |
+| New FMT-1 | Published FORMAT.md, test vectors, Node CLI decryptor, independent Python reference |
+| New CFG-1 | Settings that affect file bytes live in the committed `stillcrypt.json`; device preferences stay local |
+
+## Left to the builder
+
+- Exact module and file names inside the structure in section 5.
+- Panel layout and copy (sentence case, per Obsidian guidelines).
+- Progress-reporting granularity.
+- Base32 alphabet and grouping for the recovery key.
+- Exact wording of fsck results and of the commit message body format.
+- Retry and timeout values for Windows renames and for stale-lock detection.

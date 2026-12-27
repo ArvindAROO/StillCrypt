@@ -1,0 +1,9 @@
+{
+	"id": "stillcrypt",
+	"name": "StillCrypt",
+	"version": "0.1.0",
+	"minAppVersion": "1.13.0",
+	"description": "Lock and unlock a vault with a password; unchanged notes encrypt to identical bytes.",
+	"author": "Arvind Krishna",
+	"isDesktopOnly": true
+}

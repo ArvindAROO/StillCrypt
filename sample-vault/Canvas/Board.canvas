@@ -1,0 +1,31 @@
+{
+	"nodes": [
+		{
+			"id": "a",
+			"type": "text",
+			"text": "Plan with [[Alice]] #canvas",
+			"x": 0,
+			"y": 0,
+			"width": 260,
+			"height": 80
+		},
+		{
+			"id": "b",
+			"type": "file",
+			"file": "Project X.md",
+			"x": 320,
+			"y": 0,
+			"width": 260,
+			"height": 200
+		}
+	],
+	"edges": [
+		{
+			"id": "e",
+			"fromNode": "a",
+			"fromSide": "right",
+			"toNode": "b",
+			"toSide": "left"
+		}
+	]
+}
