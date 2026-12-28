@@ -9,7 +9,7 @@ The locked samples use the password **stillcrypt sample password**. It's only fo
 - [[Home]] links to everything, in every link style Obsidian supports.
 - [[Alice]] has a heading and a block ID to link to; [[Project X]] has properties with links and tags.
 - `Notes/` has a Windows line-endings note, a note with a byte-order mark, mixed scripts, and a note that opts out of the footer.
-- `Public/` is the kind of folder you'd exclude from encryption.
+- `Public/` is the kind of folder you'd exclude from encryption; `stillcrypt.json` does exactly that.
 - `Canvas/` and `Bases/` hold non-Markdown files with links inside.
 - `attachments/` has PNG, PDF, SVG, WAV and CSV files.
 - `M0 checks/` has files already locked by StillCrypt, for the checks below.

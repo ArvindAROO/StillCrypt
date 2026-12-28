@@ -11,7 +11,8 @@ import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { crc32, deflateSync } from 'node:zlib';
-import { deriveVaultKeys, type KdfParams } from '../src/core/crypto/keys';
+import { CONFIG_PATH, serializeConfig, type VaultConfig } from '../src/core/config/config';
+import { computeCheck, deriveVaultKeys, type KdfParams } from '../src/core/crypto/keys';
 import { encryptFile } from '../src/core/file-codec';
 import { utf8Encode } from '../src/core/format/bytes';
 import { buildFooter } from '../src/core/footer/footer';
@@ -127,7 +128,7 @@ The locked samples use the password **${SAMPLE_PASSWORD}**. It's only for this s
 - [[Home]] links to everything, in every link style Obsidian supports.
 - [[Alice]] has a heading and a block ID to link to; [[Project X]] has properties with links and tags.
 - \`Notes/\` has a Windows line-endings note, a note with a byte-order mark, mixed scripts, and a note that opts out of the footer.
-- \`Public/\` is the kind of folder you'd exclude from encryption.
+- \`Public/\` is the kind of folder you'd exclude from encryption; \`stillcrypt.json\` does exactly that.
 - \`Canvas/\` and \`Bases/\` hold non-Markdown files with links inside.
 - \`attachments/\` has PNG, PDF, SVG, WAV and CSV files.
 - \`M0 checks/\` has files already locked by StillCrypt, for the checks below.
@@ -266,9 +267,18 @@ async function main(): Promise<void> {
 	for (const [rel, data] of Object.entries(SAMPLE_NOTES)) put(rel, data);
 
 	const keys = await deriveVaultKeys(SAMPLE_PASSWORD, SAMPLE_KDF);
+	const config: VaultConfig = {
+		version: 1,
+		kdf: SAMPLE_KDF,
+		check: await computeCheck(keys),
+		scope: { mode: 'exclude', patterns: ['Public/**'] },
+		attachments: false,
+		footer: { links: true, tags: true },
+	};
+	put(CONFIG_PATH, serializeConfig(config));
 	const lock = async (rel: string, plaintext: string | Uint8Array) => {
 		const bytes = typeof plaintext === 'string' ? utf8Encode(plaintext) : plaintext;
-		const footer = rel.endsWith('.md') ? buildFooter(bytes, { links: true, tags: true }).footer : null;
+		const footer = rel.endsWith('.md') ? buildFooter(bytes, config.footer).footer : null;
 		put(rel, await encryptFile(keys, SAMPLE_KDF, rel, bytes, footer));
 	};
 

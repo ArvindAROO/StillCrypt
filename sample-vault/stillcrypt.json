@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "kdf": {
+    "salt": "c3RpbGxjcnlwdC1kZW1vIQ==",
+    "iterations": 600000
+  },
+  "check": "h59xquOrqbxuAZmOp/FeNSvHJtMKr1GAGMNB+TPGqLY=",
+  "scope": {
+    "mode": "exclude",
+    "patterns": [
+      "Public/**"
+    ]
+  },
+  "attachments": false,
+  "footer": {
+    "links": true,
+    "tags": true
+  }
+}

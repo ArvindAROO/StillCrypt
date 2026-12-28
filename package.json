@@ -23,6 +23,7 @@
 		"@eslint/js": "^9.39.5",
 		"@inquirer/password": "^7.0.3",
 		"@types/node": "^24.19.5",
+		"@types/picomatch": "^4.0.3",
 		"esbuild": "^0.28.2",
 		"eslint": "^9.39.5",
 		"eslint-plugin-obsidianmd": "^0.6.0",
@@ -38,6 +39,7 @@
 		"@lezer/markdown": "1.8.3",
 		"@noble/hashes": "^2.5.1",
 		"@scure/base": "^2.5.1",
+		"picomatch": "4.0.7",
 		"yaml": "2.9.1"
 	}
 }

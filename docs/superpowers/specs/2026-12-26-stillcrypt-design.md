@@ -215,6 +215,7 @@ followed, only if a footer applies, by:
 - `scope.mode` is `"exclude"` (encrypt everything except the patterns) or `"include"` (encrypt only the patterns). Patterns are picomatch globs relative to the vault root.
 - **Always excluded**: `.obsidian/`, `.git/`, `.stillcrypt/`, `stillcrypt.json`, `.gitignore`, and dot-files/folders generally.
 - **Markdown by default.** `attachments: true` encrypts **every other in-scope file** in the vault too: canvas, bases, images, PDFs and everything else (owner's decision). Those use the attachment container and drop out of the graph while locked (SCP-2).
+- **Files over 100 MiB are never encrypted** (owner's decision, 2026-12-28). Lock leaves an in-scope plaintext file larger than 100 MiB (`MAX_ENCRYPT_BYTES`, 104,857,600 bytes) exactly as it is, and the scan lists it as too large; it is not a problem and does not block lock, and it doesn't stop the vault counting as Locked. Why: each file is encrypted whole in memory (about 5× its size at peak), Node can't read a file over 2 GiB in one piece, and GitHub rejects single files over 100 MiB anyway. Already-encrypted files of any size still decrypt. Supporting larger files would need a chunked format version.
 - **Rules are permanent** (owner's decision). Lock encrypts every in-scope plaintext file. Unlock decrypts every encrypted file whatever the rules say. A locked file that has fallen out of scope stays locked until the next unlock *(designer's call)*.
 - **Losing `stillcrypt.json` costs no data.** While locked, the salt and iterations are recovered from file headers. While fully unlocked, a new salt is created at the next lock, so every file changes once (a one-off churn). It is also in Git history.
 - **The headers are the truth.** If encrypted files disagree on the salt with each other or with the config, operations refuse and fsck reports it. This catches running setup twice on a fresh clone. Setup on a vault that already has locked files reads their salt and asks for the existing password.
@@ -308,6 +309,8 @@ The side panel is an `ItemView` in the right sidebar. Changes from the requireme
 | Change password | **Warns that a locked vault will be fully re-encrypted once** |
 | Export recovery key *(should)* | **Shows the derived root key (base32, grouped) after the password and a warning** |
 | **Use recovery key *(should)*** | **Unlocks with the root key; can then set a new password** |
+
+**Too-large files** (owner's decision, 2026-12-28; for M4): when the scan finds in-scope files over 100 MiB, the panel shows a warning that some files in the vault can't be encrypted and will stay as plaintext, with the list, so the owner can exclude or move them.
 
 With both footer options off, the panel says that entire files will be encrypted and the graph will show no connections. While unlocked, it shows a reminder that the vault is unlocked; there is no lock-on-quit option.
 

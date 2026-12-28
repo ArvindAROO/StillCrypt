@@ -5,7 +5,7 @@ import esbuild from 'esbuild';
 const production = process.argv.includes('production');
 
 await esbuild.build({
-	entryPoints: { 'stillcrypt-decrypt': 'tools/stillcrypt-decrypt.ts' },
+	entryPoints: { 'stillcrypt-decrypt': 'tools/stillcrypt-decrypt.ts', stillcrypt: 'tools/stillcrypt.ts' },
 	outdir: 'dist/tools',
 	outExtension: { '.js': '.mjs' },
 	bundle: true,

@@ -10,7 +10,7 @@ v1 is built in milestones. Each one ends in working, tested software, and each g
 | M1 | Format and crypto core | Scaffold, FORMAT.md, Python reference and test vectors, TS keys, payload, containers, decrypt CLI | §5, §6, §7, §15 |
 | M2 | Footer | Link and tag recognition on @lezer/markdown, footer builder, rename mapping | §8 |
 | M3 | Vault engine | stillcrypt.json, scope rules, vault state, transaction engine with recovery, Node FileStore, fault-injection tests, lock/unlock/password-change operations | §9, §10, §11 |
-| M4 | Obsidian plugin | Side panel, open-note guard, device settings, idle lock, startup recovery, wdio end-to-end tests | §13, §16 e2e |
+| M4 | Obsidian plugin | Side panel, open-note guard, device settings, idle lock, startup recovery, warning for files over 100 MiB that stay plaintext, wdio end-to-end tests | §9, §13, §16 e2e |
 | M5 | Git | Commit, push, pull, first-use join, .gitattributes, conflict copies, history warning, pre-commit hook and stillcrypt-check CLI | §12 |
 | M6 | Check and release | fsck, recovery key, benchmark, acceptance suite, release packaging | §14, §16, requirements doc acceptance tests |
 

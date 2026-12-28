@@ -75,8 +75,10 @@ Rules live in a small `stillcrypt.json` in the vault root, which is committed, s
 ```
 
 - **`exclude` mode** encrypts everything except the patterns. **`include` mode** encrypts only the patterns.
+- **Patterns** are globs relative to the vault root (`*`, `**`, `?`, `[abc]`, `{a,b}`), matched case-sensitively. A folder name such as `Private` or `Private/` covers everything inside it. Characters like `( ) + @ |` are literal, so `Archive (2024)` works as written. Patterns starting with `!` are not allowed: use `include` mode instead.
 - **Markdown notes** are encrypted by default. With `"attachments": true`, every other in-scope file is encrypted too: images, PDFs, canvases, bases and anything else.
 - `.obsidian/`, `.git/`, dot-files and StillCrypt's own files are never encrypted.
+- **Files over 100 MiB are never encrypted** and stay as plaintext; `stillcrypt status` lists them, and the plugin will warn about them. Exclude or move them if they shouldn't be in the vault. (GitHub rejects files that size anyway.)
 - Losing `stillcrypt.json` loses no data: every locked file carries what's needed to decrypt it.
 
 Encrypting or decrypting a single selected file from the file menu is planned for after v1.
@@ -139,6 +141,18 @@ python reference/python/stillcrypt_ref.py decrypt "Some note.md" --password-stdi
 
 **Your own code**: [`docs/FORMAT.md`](docs/FORMAT.md) specifies the format byte by byte. Decryption is standard PBKDF2, HKDF and AES-256-GCM, which every platform has. [`test-vectors/v1.json`](test-vectors/v1.json) gives inputs and expected outputs to check an implementation against, including files that must be rejected.
 
+## Checking a vault from the command line
+
+`stillcrypt status` shows a vault's state without a password: locked, unlocked, mixed or recovering, how many files a lock would encrypt, which salt the encrypted files use, and any problems. It prints paths and counts only, never file contents.
+
+```sh
+npm install && npm run build:tools
+node dist/tools/stillcrypt.mjs status path/to/vault          # summary
+node dist/tools/stillcrypt.mjs status path/to/vault --list   # plus one line per file
+```
+
+It exits 0 when all is well, 3 when it finds a problem (such as files locked with different salts, or a damaged header), and 1 for a bad `stillcrypt.json`. `lock` and `unlock` commands are coming in M3.
+
 ## Try it: the sample vault
 
 `sample-vault/` is a small demo vault with notes, links, tags, attachments, a canvas, a base, and a few pre-locked files. Open it in Obsidian with **Open folder as vault**. The password for its locked files is `stillcrypt sample password`. Rebuild it at any time with `npm run sample-vault`.
@@ -147,10 +161,10 @@ python reference/python/stillcrypt_ref.py decrypt "Some note.md" --password-stdi
 
 | | Milestone | Status |
 |---|---|---|
-| M0 | Check how Obsidian treats locked notes, footers and file swaps | Next |
+| M0 | Check how Obsidian treats locked notes, footers and file swaps | **Done** |
 | M1 | File format, encryption core, Python reference, test vectors, decrypt CLI | **Done** |
-| M2 | Link and tag footer, rename mapping | Planned |
-| M3 | Vault engine: scope rules, all-or-nothing lock and unlock, crash recovery, password change | Planned |
+| M2 | Link and tag footer, rename mapping | **Done** |
+| M3 | Vault engine: config and scope rules, vault state and `status` (M3a, done); all-or-nothing lock and unlock, crash recovery, password change (M3b) | In progress |
 | M4 | Obsidian plugin: side panel, open-note handling, idle lock | Planned |
 | M5 | Git: commit, push, pull, joining from a second machine, conflict copies, pre-commit hook | Planned |
 | M6 | Vault check (fsck), recovery key, release | Planned |
@@ -175,7 +189,7 @@ reference/python/.venv/bin/pip install -r reference/python/requirements.txt
 reference/python/.venv/bin/pytest reference/python
 ```
 
-Layout: `src/core/` holds the format and crypto, with no Obsidian or Node dependencies. `src/plugin/` is the Obsidian layer. `tools/` has the CLIs. `reference/python/` is the independent implementation that also generates the test vectors.
+Layout: `src/core/` holds the format, crypto, footer, config, scope rules and vault scan, with no Obsidian or Node dependencies. `src/node/` has the Node file access. `src/plugin/` is the Obsidian layer. `tools/` has the CLIs. `reference/python/` is the independent implementation that also generates the test vectors.
 
 ## License
 

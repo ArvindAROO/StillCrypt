@@ -31,8 +31,16 @@ export const HKDF_INFO = {
 } as const;
 
 export const CHECK_MESSAGE = 'stillcrypt-check';
+/** HMAC-SHA256 output: the check value's length in bytes. */
+export const CHECK_LENGTH = 32;
 
 export const MD_OPEN = '```stillcrypt-v1\n';
 export const MD_CLOSE = '```\n';
 export const FOOTER_MARKER = '%%stillcrypt-links%%';
 export const ATTACHMENT_MAGIC = 'stillcrypt-v1\n';
+
+/**
+ * Plaintext files larger than this are never encrypted; lock leaves them as they are and lists them
+ * (owner's decision, 2026-12-28). 100 MiB is also GitHub's limit for a single file.
+ */
+export const MAX_ENCRYPT_BYTES = 100 * 1024 * 1024;

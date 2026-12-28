@@ -15,7 +15,8 @@ let a: string;
 let b: string;
 
 function generate(out: string) {
-	const r = spawnSync('npm', ['run', '--silent', 'sample-vault', '--', out], { encoding: 'utf8' });
+	// npm is npm.cmd on Windows, which Node only runs through a shell.
+	const r = spawnSync('npm', ['run', '--silent', 'sample-vault', '--', out], { encoding: 'utf8', shell: process.platform === 'win32' });
 	expect(r.status, r.stderr + r.stdout).toBe(0);
 }
 

@@ -8,6 +8,7 @@ import { deriveVaultKeys, newKdfParams } from '../../src/core/crypto/keys';
 import { encryptFile } from '../../src/core/file-codec';
 import { utf8Encode } from '../../src/core/format/bytes';
 import { loadVectors } from '../helpers/vectors';
+import { timeFlag } from '../helpers/platform';
 
 const v = loadVectors();
 const CLI = 'dist/tools/stillcrypt-decrypt.mjs';
@@ -102,7 +103,7 @@ describe('stillcrypt-decrypt CLI (FORMAT.md §14)', () => {
 
 	it('refuses an --out that is the vault in another letter case or through a symlink', () => {
 		const link = join(root, 'vault-link');
-		symlinkSync(vault, link);
+		symlinkSync(vault, link, 'junction'); // a junction needs no admin rights on Windows; the type is ignored elsewhere
 		const caseInsensitive = existsSync(vault.toUpperCase());
 		const targets = [join(link, 'inside'), ...(caseInsensitive ? [join(vault.toUpperCase(), 'inside')] : [])];
 		for (const out of targets) {
@@ -120,14 +121,13 @@ describe('stillcrypt-decrypt CLI (FORMAT.md §14)', () => {
 		expect(new Uint8Array(readFileSync(join(vault, c.path)))).toEqual(c.file);
 	});
 
-	it('decrypts a 100 MB locked attachment in bounded memory', async () => {
+	it.skipIf(timeFlag === null)('decrypts a 100 MB locked attachment in bounded memory', async () => {
 		const bigVault = join(root, 'big-locked');
 		const plaintext = new Uint8Array(100 * 1024 * 1024);
 		for (let i = 0; i < plaintext.length; i += 65536) plaintext.set(randomBytes(65536), i);
 		const keys = await deriveVaultKeys(v.password, { salt: v.kdf.salt, iterations: v.kdf.iterations });
 		write(join(bigVault, 'video.mp4'), await encryptFile(keys, { salt: v.kdf.salt, iterations: v.kdf.iterations }, 'video.mp4', plaintext, null));
-		const flag = process.platform === 'darwin' ? '-l' : '-v';
-		const r = spawnSync('/usr/bin/time', [flag, process.execPath, CLI, bigVault, '--out', join(root, 'big-locked-out'), '--password-stdin'], {
+		const r = spawnSync('/usr/bin/time', [timeFlag!, process.execPath, CLI, bigVault, '--out', join(root, 'big-locked-out'), '--password-stdin'], {
 			input: v.password + '\n',
 			timeout: 120_000,
 		});
@@ -176,8 +176,7 @@ describe('stillcrypt-decrypt CLI (FORMAT.md §14)', () => {
 	});
 
 	// Review finding: the CLI held the whole vault in memory. Peak RSS must stay well below the vault size.
-	const timeFlag = process.platform === 'darwin' ? '-l' : process.platform === 'linux' ? '-v' : null;
-	it.skipIf(timeFlag === null || !existsSync('/usr/bin/time'))(
+	it.skipIf(timeFlag === null)(
 		'streams a 300 MB vault without loading it into memory',
 		() => {
 			const big = join(root, 'big');
