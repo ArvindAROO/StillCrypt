@@ -98,18 +98,18 @@ def test_noncanonical_base64_rejected():
 
 
 def test_decrypt_file_with_password_for_every_vector_case():
-    vectors = json.loads(VECTORS.read_text())
+    vectors = json.loads(VECTORS.read_text(encoding="utf-8"))
     for case in vectors["cases"]:
         data = base64.b64decode(case["file_b64"])
         assert ref.decrypt_file(vectors["password"], case["path"], data) == base64.b64decode(case["plaintext_b64"])
 
 
 def test_vectors_reproducible():
-    assert gen_vectors.render() == VECTORS.read_text()
+    assert gen_vectors.render() == VECTORS.read_text(encoding="utf-8")
 
 
 def test_cli_decrypts_a_file(tmp_path):
-    vectors = json.loads(VECTORS.read_text())
+    vectors = json.loads(VECTORS.read_text(encoding="utf-8"))
     case = next(c for c in vectors["cases"] if c["name"] == "md-with-footer")
     note = tmp_path / "note.md"
     note.write_bytes(base64.b64decode(case["file_b64"]))
@@ -135,7 +135,7 @@ def test_future_container_versions_are_locked_but_unsupported():
 
 
 def test_every_reject_vector_fails_cleanly():
-    vectors = json.loads(VECTORS.read_text())
+    vectors = json.loads(VECTORS.read_text(encoding="utf-8"))
     assert len(vectors["reject"]) >= 15
     for r in vectors["reject"]:
         data = base64.b64decode(r["file_b64"])
@@ -145,21 +145,21 @@ def test_every_reject_vector_fails_cleanly():
 
 
 def test_case_kdf_overrides_are_honoured():
-    vectors = json.loads(VECTORS.read_text())
+    vectors = json.loads(VECTORS.read_text(encoding="utf-8"))
     case = next(c for c in vectors["cases"] if c["name"] == "md-kdf-override")
     assert case["kdf"]["iterations"] == 600_001
     assert case["kdf"]["salt_b64"] != vectors["kdf"]["salt_b64"]
 
 
 def test_six_byte_note_fills_exactly_one_76_char_line():
-    vectors = json.loads(VECTORS.read_text())
+    vectors = json.loads(VECTORS.read_text(encoding="utf-8"))
     case = next(c for c in vectors["cases"] if c["name"] == "md-six-bytes")
     lines = base64.b64decode(case["file_b64"]).decode().split("\n")
     assert len(lines[1]) == 76 and lines[2] == "```"
 
 
 def test_cli_strips_one_crlf_from_stdin(tmp_path):
-    vectors = json.loads(VECTORS.read_text())
+    vectors = json.loads(VECTORS.read_text(encoding="utf-8"))
     case = next(c for c in vectors["cases"] if c["name"] == "md-ascii-lf")
     note = tmp_path / "note.md"
     note.write_bytes(base64.b64decode(case["file_b64"]))

@@ -174,4 +174,5 @@ def render() -> str:
 if __name__ == "__main__":
     import sys
 
-    sys.stdout.write(render())
+    # Bytes, so the output is UTF-8 with LF line endings on every platform (Windows' text stdout is neither).
+    sys.stdout.buffer.write(render().encode("utf-8"))
