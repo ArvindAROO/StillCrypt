@@ -28,7 +28,7 @@ const context = await esbuild.context({
 		'@codemirror/state',
 		'@codemirror/view',
 		// @lezer/common and @lezer/highlight are bundled, not taken from Obsidian: the footer
-		// parser is pinned so an Obsidian update cannot change footer bytes (design §8).
+		// parser is pinned so an Obsidian update cannot change footer bytes (design section 8).
 		'@lezer/lr',
 		...builtinModules,
 	],

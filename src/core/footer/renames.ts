@@ -1,5 +1,5 @@
 /**
- * Renames made while locked (design §8, LNK-5). Obsidian rewrites links in the
+ * Renames made while locked (design section 8, LNK-5). Obsidian rewrites links in the
  * plaintext footer but cannot touch the encrypted note. On unlock, the footer the
  * note would produce is compared position by position with the footer on disk; a
  * link whose target alone changed becomes a rename, applied to every matching link
@@ -72,7 +72,7 @@ export function applyFooterRenames(plaintext: Uint8Array, diskFooter: string | n
 	}
 
 	// Splice from the end so earlier offsets stay valid. Every rewrite reads the
-	// original targets, so a swap (a→b, b→a) never chains.
+	// original targets, so a swap (a->b, b->a) never chains.
 	const targets = scanNote(text)
 		.links.filter((l) => map.has(`${l.kind}\0${l.target}`))
 		.sort((a, b) => b.start - a.start);

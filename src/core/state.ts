@@ -1,6 +1,6 @@
 /**
- * Vault state from a scan, not from stored flags (design §10). The scan reads only the
- * first KDF_PROBE_BYTES of each file and keeps only paths (memory rule, design §5).
+ * Vault state from a scan, not from stored flags (design section 10). The scan reads only the
+ * first KDF_PROBE_BYTES of each file and keeps only paths (memory rule, design section 5).
  * File contents never make it throw: anything odd is reported as a problem.
  */
 import type { VaultConfig } from './config/config';

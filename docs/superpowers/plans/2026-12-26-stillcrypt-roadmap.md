@@ -6,13 +6,13 @@ v1 is built in milestones. Each one ends in working, tested software, and each g
 
 | # | Milestone | Delivers | Spec sections |
 |---|---|---|---|
-| M0 | Obsidian behaviour spike (throwaway, by hand) | Answers to the six checks; design updated if 1, 3 or 5 fail | §17 |
-| M1 | Format and crypto core | Scaffold, FORMAT.md, Python reference and test vectors, TS keys, payload, containers, decrypt CLI | §5, §6, §7, §15 |
-| M2 | Footer | Link and tag recognition on @lezer/markdown, footer builder, rename mapping | §8 |
-| M3 | Vault engine (**done** 2026-12-28, as M3a and M3b) | stillcrypt.json, scope rules, vault state, transaction engine with recovery, Node FileStore, fault-injection tests, lock/unlock/password-change operations | §9, §10, §11 |
-| M4 | Obsidian plugin | Side panel, open-note guard, device settings, idle lock, startup recovery, warning for files over 100 MiB that stay plaintext, wdio end-to-end tests | §9, §13, §16 e2e |
-| M5 | Git | Commit, push, pull, first-use join, .gitattributes, conflict copies, history warning, pre-commit hook and stillcrypt-check CLI | §12 |
-| M6 | Check and release | fsck, recovery key, benchmark, acceptance suite, release packaging | §14, §16, requirements doc acceptance tests |
+| M0 | Obsidian behaviour spike (throwaway, by hand) | Answers to the six checks; design updated if 1, 3 or 5 fail | 17 |
+| M1 | Format and crypto core | Scaffold, FORMAT.md, Python reference and test vectors, TS keys, payload, containers, decrypt CLI | 5, 6, 7, 15 |
+| M2 | Footer | Link and tag recognition on @lezer/markdown, footer builder, rename mapping | 8 |
+| M3 | Vault engine (**done** 2026-12-28, as M3a and M3b) | stillcrypt.json, scope rules, vault state, transaction engine with recovery, Node FileStore, fault-injection tests, lock/unlock/password-change operations | 9, 10, 11 |
+| M4 | Obsidian plugin | Side panel, open-note guard, device settings, idle lock, startup recovery, warning for files over 100 MiB that stay plaintext, wdio end-to-end tests | 9, 13, 16 e2e |
+| M5 | Git | Commit, push, pull, first-use join, .gitattributes, conflict copies, history warning, pre-commit hook and stillcrypt-check CLI | 12 |
+| M6 | Check and release | fsck, recovery key, benchmark, acceptance suite, release packaging | 14, 16, requirements doc acceptance tests |
 
 M0 is independent of M1 (M1 touches neither the footer nor the file swap), so the two can run in parallel. M0 must finish before M2 and M3 are planned.
 

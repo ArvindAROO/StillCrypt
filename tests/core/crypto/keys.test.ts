@@ -12,7 +12,7 @@ import { loadVectors } from '../../helpers/vectors';
 const v = loadVectors();
 const params = { salt: v.kdf.salt, iterations: v.kdf.iterations };
 
-describe('key derivation (FORMAT.md §2–4, §12)', () => {
+describe('key derivation (FORMAT.md sections 2-4, 12)', () => {
 	it('root key matches the Python reference', async () => {
 		expect(toHex(await deriveRootKey(v.password, params))).toBe(v.root_hex);
 	});

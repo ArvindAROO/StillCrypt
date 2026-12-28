@@ -1,4 +1,4 @@
-// Builds the standalone CLIs in tools/ from src/core (design §15). Output is self-contained:
+// Builds the standalone CLIs in tools/ from src/core (design section 15). Output is self-contained:
 // no node_modules needed at runtime.
 import esbuild from 'esbuild';
 

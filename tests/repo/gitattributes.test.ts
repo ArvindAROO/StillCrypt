@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { expect, it } from 'vitest';
 
-// Byte-exact fixtures must never be rewritten by Git's line-ending conversion (design §12).
+// Byte-exact fixtures must never be rewritten by Git's line-ending conversion (design section 12).
 it.each(['sample-vault/Notes/Windows line endings.md', 'test-vectors/v1.json', 'sample-vault/M0 checks/Locked note.md'])(
 	'%s is not subject to line-ending conversion',
 	(path) => {

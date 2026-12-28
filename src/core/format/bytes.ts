@@ -41,7 +41,7 @@ export function toHex(b: Uint8Array): string {
 	return hex.encode(b);
 }
 
-/** Standard padded base64 in canonical form only (FORMAT.md §9, §13). */
+/** Standard padded base64 in canonical form only (FORMAT.md sections 9, 13). */
 export function fromBase64Strict(s: string): Uint8Array {
 	let decoded: Uint8Array;
 	try {
@@ -63,7 +63,7 @@ export function utf8Encode(s: string): Uint8Array {
 	return encoder.encode(s);
 }
 
-/** Fatal UTF-8 decode, for container text only — never for plaintext (ENC-3). */
+/** Fatal UTF-8 decode, for container text only - never for plaintext (ENC-3). */
 export function utf8Decode(b: Uint8Array): string {
 	return fatalDecoder.decode(b);
 }

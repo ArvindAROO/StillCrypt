@@ -1,6 +1,6 @@
 /**
  * The only module that knows Obsidian's note syntax: [[wikilinks]], ![[embeds]],
- * Markdown links, #tags and frontmatter (design §5, §8).
+ * Markdown links, #tags and frontmatter (design sections 5, 8).
  *
  * Code structure (code blocks, inline code, HTML, Markdown links) comes from
  * @lezer/markdown, pinned to an exact version: a change in what this module
@@ -13,15 +13,15 @@ export type LinkKind = 'wiki' | 'markdown';
 
 export interface LinkRef {
 	kind: LinkKind;
-	/** `![[…]]` or `![…](…)`. */
+	/** `![[...]]` or `![...](...)`. */
 	embed: boolean;
 	/** Decoded path. Wikilinks: as written. Markdown: percent-decoded, or raw if decoding fails. */
 	target: string;
 	/** Exact source text of the path part: no angle brackets, no subpath. */
 	rawTarget: string;
-	/** `''` or the raw `#…` text after the path. */
+	/** `''` or the raw `#...` text after the path. */
 	subpath: string;
-	/** Markdown destination written as `<…>`. */
+	/** Markdown destination written as `<...>`. */
 	angle: boolean;
 	/** Offsets of `rawTarget` in the analysed text. */
 	start: number;

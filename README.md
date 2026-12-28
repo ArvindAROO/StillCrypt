@@ -38,7 +38,7 @@ A locked Markdown note is still a `.md` file, under its original name:
 ```stillcrypt-v1
 AQEACSfAc3RpbGxjcnlwdC1kZW1vIVTes8Ab/lh3WuzK3g6A/qepMZ8f3er3zkFNChckfQgTl9S5
 uMbLu4vXEDja0gTGyz160NjsDcFIeZ/slw7SHbERg50xUWZqdCj6YWZ8pCbyMeFy5FVXEwkcQZxX
-…
+...
 ```
 %%stillcrypt-links%%
 [[Project X]] [[Alice#Meeting]] [[diagram.png]] #finance
@@ -204,4 +204,4 @@ Layout: `src/core/` holds the format, crypto, footer, config, scope rules, vault
 
 ## License
 
-[MIT](LICENSE) © 2026 Arvind Krishna
+[MIT](LICENSE) Copyright (c) 2026 Arvind Krishna

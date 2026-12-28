@@ -1,5 +1,5 @@
 /**
- * .stillcrypt/journal.json (design §11 step 3): what an operation is changing, so a crash can be
+ * .stillcrypt/journal.json (design section 11 step 3): what an operation is changing, so a crash can be
  * rolled back or forward. It records the key its fingerprints use (kdf and check), so recovery
  * can verify a password against it. Parsing is strict; serialising is deterministic.
  */

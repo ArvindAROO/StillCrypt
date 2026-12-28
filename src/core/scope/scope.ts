@@ -1,5 +1,5 @@
 /**
- * Which files StillCrypt encrypts (design §9, SCP-1, SCP-2). Paths are vault-relative
+ * Which files StillCrypt encrypts (design section 9, SCP-1, SCP-2). Paths are vault-relative
  * POSIX; patterns are picomatch globs, matched case-sensitively (as Git does) against the
  * NFC form of the path, because macOS can report NFD names.
  */
@@ -16,7 +16,7 @@ export interface Scope {
 
 /**
  * stillcrypt.json (in any letter case, since macOS and Windows filesystems ignore case), and anything
- * with a dot-segment (.obsidian, .git, .stillcrypt, .gitignore, .trash …).
+ * with a dot-segment (.obsidian, .git, .stillcrypt, .gitignore, .trash ...).
  */
 export function isAlwaysExcluded(path: string): boolean {
 	return path.toLowerCase() === CONFIG_PATH || path.split('/').some((segment) => segment.startsWith('.'));

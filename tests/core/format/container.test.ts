@@ -40,7 +40,7 @@ describe('container kinds', () => {
 	});
 });
 
-describe('Markdown container (FORMAT.md §9)', () => {
+describe('Markdown container (FORMAT.md section 9)', () => {
 	it.each(md)('builds $name byte-identical to the reference', (c) => {
 		expect(buildMarkdownContainer(c.payload, c.footer)).toEqual(c.file);
 	});
@@ -102,7 +102,7 @@ describe('Markdown container (FORMAT.md §9)', () => {
 	});
 });
 
-describe('attachment container (FORMAT.md §10)', () => {
+describe('attachment container (FORMAT.md section 10)', () => {
 	it.each(att)('builds and parses $name', (c) => {
 		expect(buildAttachmentContainer(c.payload)).toEqual(c.file);
 		expect(parseAttachmentContainer(c.file)).toEqual(c.payload);

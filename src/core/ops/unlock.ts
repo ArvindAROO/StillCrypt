@@ -1,6 +1,6 @@
 /**
- * Unlock (design §9, §11): decrypt every locked file whatever the scope rules say, carrying links
- * renamed in the footer while locked back into the note (design §8, LNK-5). The config keeps its
+ * Unlock (design sections 9, 11): decrypt every locked file whatever the scope rules say, carrying links
+ * renamed in the footer while locked back into the note (design section 8, LNK-5). The config keeps its
  * kdf and check, so the next lock reuses the salt and unchanged notes come back byte-identical.
  */
 import { decryptFile } from '../file-codec';

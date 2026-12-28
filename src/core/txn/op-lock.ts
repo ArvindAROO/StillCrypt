@@ -1,5 +1,5 @@
 /**
- * One operation at a time per vault (design §11 step 1, ATM-6): an exclusive create of
+ * One operation at a time per vault (design section 11 step 1, ATM-6): an exclusive create of
  * .stillcrypt/op.lock holding the process ID and start time. A lock whose process is dead is stale.
  */
 import { StillCryptError } from '../errors';

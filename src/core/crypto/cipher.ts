@@ -8,12 +8,12 @@ import type { KdfParams, VaultKeys } from './keys';
 
 const subtle = (): SubtleCrypto => crypto.subtle;
 
-/** First 12 bytes of HMAC-SHA256(K_iv, aad ‖ plaintext) (FORMAT.md §6), streamed: no copy of the plaintext. */
+/** First 12 bytes of HMAC-SHA256(K_iv, aad || plaintext) (FORMAT.md section 6), streamed: no copy of the plaintext. */
 function syntheticIv(keys: VaultKeys, aad: Uint8Array, plaintext: Uint8Array): Uint8Array {
 	return hmac.create(sha256, keys.iv).update(aad).update(plaintext).digest().slice(0, IV_LENGTH);
 }
 
-/** The 34-byte header (AAD ‖ IV) and the sealed bytes, kept apart so containers can join them in one copy. */
+/** The 34-byte header (AAD || IV) and the sealed bytes, kept apart so containers can join them in one copy. */
 export async function sealParts(
 	keys: VaultKeys,
 	p: KdfParams,
@@ -35,7 +35,7 @@ export async function sealPayload(keys: VaultKeys, p: KdfParams, plaintext: Uint
 	return concatBytes(header, sealed);
 }
 
-/** Decrypts and re-checks the synthetic IV (FORMAT.md §8). */
+/** Decrypts and re-checks the synthetic IV (FORMAT.md section 8). */
 export async function openPayload(keys: VaultKeys, payload: Uint8Array): Promise<Uint8Array> {
 	const { aad, iv, sealed } = parsePayload(payload);
 	let plaintext: Uint8Array;

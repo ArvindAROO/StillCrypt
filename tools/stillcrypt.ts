@@ -7,9 +7,9 @@
  *   stillcrypt passwd  [<vault>] [--password-stdin]   (stdin: the current password, then the new one, one per line)
  *   stillcrypt recover [<vault>] [--password-stdin] [--skip-conflicts]
  *
- * `status` is read-only and needs no password: it shows the vault's state (design §10), what a
+ * `status` is read-only and needs no password: it shows the vault's state (design section 10), what a
  * lock would encrypt, and any problems. lock, unlock and passwd first finish or undo any
- * operation a crash left behind (design §11), then run as one transaction.
+ * operation a crash left behind (design section 11), then run as one transaction.
  *
  * Exit codes: 0 ok; 1 usage or bad stillcrypt.json; 2 wrong or weak password, or the two entries
  * differ; 3 the vault has problems (unreadable or damaged files, mixed salts, read-only files, an
@@ -78,7 +78,7 @@ function vaultDir(arg: string | undefined): string {
 	return vault;
 }
 
-/** Passwords in order: from stdin one per line (only the line break removed, FORMAT.md §14), or typed. */
+/** Passwords in order: from stdin one per line (only the line break removed, FORMAT.md section 14), or typed. */
 function passwordSource(fromStdin: boolean): (prompt: string, confirm: boolean) => Promise<string> {
 	let lines: Promise<string[]> | undefined;
 	let next = 0;

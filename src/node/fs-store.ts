@@ -1,5 +1,5 @@
 /**
- * The Node FileStore (design §5): a vault folder on disk. Paths in and out are
+ * The Node FileStore (design section 5): a vault folder on disk. Paths in and out are
  * vault-relative POSIX. Symlinks and special files are skipped, never followed.
  * Writes fsync before returning; on Windows a rename that hits a briefly held file is retried.
  */

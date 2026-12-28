@@ -15,7 +15,7 @@ beforeAll(async () => {
 	keys = await deriveVaultKeys(v.password, params);
 });
 
-describe('payload header (FORMAT.md §5, §13)', () => {
+describe('payload header (FORMAT.md sections 5, 13)', () => {
 	it('encodes the 22-byte AAD', () => {
 		const aad = encodeAad(params);
 		expect(aad).toHaveLength(22);
@@ -46,7 +46,7 @@ describe('payload header (FORMAT.md §5, §13)', () => {
 	});
 });
 
-describe('seal and open (FORMAT.md §6–8)', () => {
+describe('seal and open (FORMAT.md sections 6-8)', () => {
 	it.each(v.cases)('seals $name exactly like the reference', async (c) => {
 		expect(toBase64(await sealPayload(await keysFor(v.password, c.params), c.params, c.plaintext))).toBe(c.payload_b64);
 	});

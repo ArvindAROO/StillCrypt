@@ -1,5 +1,5 @@
 /**
- * Password change (design §11, ENC-7). While unlocked only stillcrypt.json changes. While locked
+ * Password change (design section 11, ENC-7). While unlocked only stillcrypt.json changes. While locked
  * or mixed, one transaction re-encrypts every locked file under a new salt and key, keeping each
  * plaintext footer exactly as it is on disk, so renames made while locked still carry back on
  * unlock. Plaintext files stay plaintext. Fingerprints use the current key.

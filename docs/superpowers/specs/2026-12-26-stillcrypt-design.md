@@ -1,6 +1,6 @@
 # StillCrypt v1: design
 
-26 Dec 2026 · status: draft for approval (all open questions answered)
+26 Dec 2026 - status: draft for approval (all open questions answered)
 
 This document turns `StillCrypt write-up and requirements.md` (the "requirements doc") into a buildable design. It records every decision made in the design conversation. Where it differs from the requirements doc, this document wins, and the changes are listed in [Changes to the requirements](#changes-to-the-requirements). Calls made by the designer rather than the owner are marked *(designer's call)*.
 
@@ -53,7 +53,7 @@ It is a personal, open-source tool, not an enterprise product. Anyone holding th
 
 ### 4.1 Key model (owner picked **A**)
 
-- **A. Password-derived key, self-describing files (picked).** Each file's header carries the version, KDF settings and the vault salt. Password + salt → key. Any single file + password decrypts. Cost: changing the password re-encrypts every locked file once.
+- **A. Password-derived key, self-describing files (picked).** Each file's header carries the version, KDF settings and the vault salt. Password + salt -> key. Any single file + password decrypts. Cost: changing the password re-encrypts every locked file once.
 - **B. Master key wrapped into every file header.** Survives key-file loss, but a password change rewrites every header anyway, so it keeps the complexity without the benefit.
 - **C. An existing format (age, OpenPGP symmetric).** Stock tools could decrypt, but both assume random salts and keys. A repeatable age needs nonce reuse in its key wrapping, which breaks its security; repeatable OpenPGP means hand-building packets. Rejected; third-party decryption comes from a published format instead.
 - The requirements doc's original design (random master key in `stillcrypt-keys.json`) was rejected: one deletable file is a single point of failure.
@@ -75,7 +75,7 @@ It is a personal, open-source tool, not an enterprise product. Anyone holding th
 src/core/          no 'obsidian' imports (ESLint no-restricted-imports enforces this)
   format/          container + header encode/decode, strict validation, versioned
   crypto/          KDF, HKDF subkeys, synthetic IV, AES-GCM (Web Crypto)
-  footer/          note → footer; footer diff → rename map → rewritten note
+  footer/          note -> footer; footer diff -> rename map -> rewritten note
     obsidian-syntax.ts   the only place that knows [[ ]], ![[ ]], #tag, %% %%
   scope/           include/exclude rules (picomatch), always-excluded paths
   config/          stillcrypt.json schema, read/validate/write
@@ -118,14 +118,14 @@ Packaging follows the official sample plugin: `manifest.json` with `isDesktopOnl
 - **Password**: UTF-8 of the NFC-normalized password *(designer's call: the same password typed on macOS and Windows must give the same key)*. Minimum 12 characters at setup and password change.
 - **Root key**: `PBKDF2-HMAC-SHA256(password, salt, iterations, 32 bytes)`. Defaults: 600,000 iterations, 16-byte random salt. **One salt per vault**, not per file: per-file salts would cost 5,000 KDF runs per lock and break repeatability.
 - **Subkeys** via HKDF-SHA256 from the root key, empty salt, distinct `info` strings:
-  - `"stillcrypt/v1/enc"` → AES-256-GCM key
-  - `"stillcrypt/v1/iv"` → HMAC-SHA256 key for the synthetic IV
-  - `"stillcrypt/v1/fp"` → HMAC-SHA256 key for journal fingerprints (ATM-7)
-  - `"stillcrypt/v1/check"` → HMAC-SHA256 key for the password check value
+  - `"stillcrypt/v1/enc"` -> AES-256-GCM key
+  - `"stillcrypt/v1/iv"` -> HMAC-SHA256 key for the synthetic IV
+  - `"stillcrypt/v1/fp"` -> HMAC-SHA256 key for journal fingerprints (ATM-7)
+  - `"stillcrypt/v1/check"` -> HMAC-SHA256 key for the password check value
 - **Encrypt** (plaintext = exact original file bytes, never re-encoded text):
   - `aad = header bytes before the IV`
-  - `iv = HMAC-SHA256(K_iv, aad ‖ plaintext)[0..12]`
-  - `ct‖tag = AES-256-GCM(K_enc, iv, plaintext, aad)`
+  - `iv = HMAC-SHA256(K_iv, aad || plaintext)[0..12]`
+  - `ct || tag = AES-256-GCM(K_enc, iv, plaintext, aad)`
 - **Decrypt**: plain AES-GCM with the stored IV. StillCrypt and the reference decryptor then recompute the IV and reject on mismatch. Third-party code may skip that check.
 - **Not bound into the encryption**: the file path. Renamed or moved locked files must still decrypt. Swapping two locked files' contents goes undetected; that's accepted.
 - **Password check** (ENC-6): if any encrypted file exists, try to decrypt one before changing anything. Otherwise compare against `check` in `stillcrypt.json`: `HMAC-SHA256(K_check, "stillcrypt-check")`, base64. This is no more of a guessing oracle than any ciphertext's GCM tag. If neither exists, this is first setup, and the confirm field is required.
@@ -144,9 +144,9 @@ The format is specified normatively in `docs/FORMAT.md`; this section is its out
 | 2 | 4 | PBKDF2 iterations, uint32 big-endian (readers accept 600,000 to 10,000,000) |
 | 6 | 16 | vault salt |
 | 22 | 12 | IV |
-| 34 | n+16 | ciphertext ‖ GCM tag |
+| 34 | n+16 | ciphertext || GCM tag |
 
-AAD = bytes 0–21. There are no footer or scope flags in the header *(designer's call)*: toggling footer options must not change the encrypted block. Readers reject unknown versions or suites, out-of-range iterations, and non-canonical base64 (the strictness Meld Encrypt uses).
+AAD = bytes 0-21. There are no footer or scope flags in the header *(designer's call)*: toggling footer options must not change the encrypted block. Readers reject unknown versions or suites, out-of-range iterations, and non-canonical base64 (the strictness Meld Encrypt uses).
 
 **Locked Markdown note** (`.md`). The file is exactly:
 
@@ -173,7 +173,7 @@ followed, only if a footer applies, by:
 - **Built purely from the plaintext and the vault's footer options**, never from Obsidian's metadata cache, so an Obsidian update can't change file bytes. The lezer version is pinned. Footer fixtures in tests catch parser drift, and a change to footer output is treated as a format change.
 - **Links** (with "Keep backlinks working" on): wikilinks, embeds, Markdown internal links, and links inside properties. They're listed in order of first appearance, deduplicated by (target, subpath).
   - Each is written in its original style (wikilink or Markdown link) with the display alias removed.
-  - Embeds are written as plain links (`[[diagram.png]]`, not `![[…]]`) *(designer's call; the spec example showed `![[…]]`)*, so a locked note doesn't render images or transclude other locked notes. The graph is the same.
+  - Embeds are written as plain links (`[[diagram.png]]`, not `![[...]]`) *(designer's call; the spec example showed `![[...]]`)*, so a locked note doesn't render images or transclude other locked notes. The graph is the same.
   - Excluded (LNK-4): links in code blocks, inline code and HTML (including `<!-- -->` comments), external URLs, and aliases.
   - `%%comments%%` are **not** excluded: Obsidian counts the links and tags inside them, and the footer follows Obsidian *(owner's decision, 27 Dec 2026)*. The cost is that a link or tag commented out with `%%` stays readable in a locked note's footer; use `<!-- -->` or inline code to keep it out.
 - **Tags** (with "Keep tags working" on): inline tags and frontmatter `tags`, in order of first appearance, deduplicated, written as `#tag`.
@@ -215,7 +215,7 @@ followed, only if a footer applies, by:
 - `scope.mode` is `"exclude"` (encrypt everything except the patterns) or `"include"` (encrypt only the patterns). Patterns are picomatch globs relative to the vault root.
 - **Always excluded**: `.obsidian/`, `.git/`, `.stillcrypt/`, `stillcrypt.json`, `.gitignore`, and dot-files/folders generally.
 - **Markdown by default.** `attachments: true` encrypts **every other in-scope file** in the vault too: canvas, bases, images, PDFs and everything else (owner's decision). Those use the attachment container and drop out of the graph while locked (SCP-2).
-- **Files over 100 MiB are never encrypted** (owner's decision, 2026-12-28). Lock leaves an in-scope plaintext file larger than 100 MiB (`MAX_ENCRYPT_BYTES`, 104,857,600 bytes) exactly as it is, and the scan lists it as too large; it is not a problem and does not block lock, and it doesn't stop the vault counting as Locked. Why: each file is encrypted whole in memory (about 5× its size at peak), Node can't read a file over 2 GiB in one piece, and GitHub rejects single files over 100 MiB anyway. Already-encrypted files of any size still decrypt. Supporting larger files would need a chunked format version.
+- **Files over 100 MiB are never encrypted** (owner's decision, 2026-12-28). Lock leaves an in-scope plaintext file larger than 100 MiB (`MAX_ENCRYPT_BYTES`, 104,857,600 bytes) exactly as it is, and the scan lists it as too large; it is not a problem and does not block lock, and it doesn't stop the vault counting as Locked. Why: each file is encrypted whole in memory (about 5x its size at peak), Node can't read a file over 2 GiB in one piece, and GitHub rejects single files over 100 MiB anyway. Already-encrypted files of any size still decrypt. Supporting larger files would need a chunked format version.
 - **Rules are permanent** (owner's decision). Lock encrypts every in-scope plaintext file. Unlock decrypts every encrypted file whatever the rules say. A locked file that has fallen out of scope stays locked until the next unlock *(designer's call)*.
 - **Losing `stillcrypt.json` costs no data.** While locked, the salt and iterations are recovered from file headers. While fully unlocked, a new salt is created at the next lock, so every file changes once (a one-off churn). It is also in Git history.
 - **The headers are the truth.** If encrypted files disagree on the salt with each other or with the config, operations refuse and fsck reports it. This catches running setup twice on a fresh clone. Setup on a vault that already has locked files reads their salt and asks for the existing password.
@@ -339,7 +339,7 @@ Read-only. Repairs are offered separately, with confirmation (FSK-1). Each resul
 
 - **Unit (vitest, plain Node)**: format strictness; crypto against the test vectors; footer fixtures; rename mapping; scope rules; config validation.
 - **Property tests (fast-check)**:
-  - lock→unlock→lock is byte-identical (ENC-2);
+  - lock->unlock->lock is byte-identical (ENC-2);
   - unlock restores exact bytes, for any bytes including CRLF, BOM and invalid UTF-8 (ENC-3);
   - different plaintexts get different IVs.
 - **Fault injection**: a FileStore wrapper that throws after operation N. For every N of a lock and of an unlock: crash, run recovery (twice), and assert the full old or the full new state (ATM-1, ATM-3). Also edit a file mid-operation and assert the operation cancels and the edit survives (ATM-5).
@@ -360,7 +360,7 @@ Before building, check by hand in a scratch vault (results go back into this doc
 2. Text in the `stillcrypt-v1` block adds no links or tags.
 3. Renaming a note updates the footer link.
 4. A Markdown link with empty text, `[](Note.md)`, counts in the graph.
-5. Obsidian treats a rename from `.stillcrypt/staging/…` over a note as a modification of that note, not a delete plus a create that would break links.
+5. Obsidian treats a rename from `.stillcrypt/staging/...` over a note as a modification of that note, not a delete plus a create that would break links.
 6. Saving and closing open note tabs, then reopening them, behaves as expected.
 
 If 1, 3 or 5 fails, the footer or swap design changes before anything else is built.
@@ -390,7 +390,7 @@ What this means for M2 and M4:
 Pass. The locked copies of Home and Project X keep the same outgoing note links as their originals. The local graphs differ only where expected:
 
 - **Notes that link to Home** (`Readme for the world`, `With BOM`) appear only around the original, because a locked copy has no incoming links.
-- **`[[Comment Link]]` inside `%%…%%`** is a link to Obsidian, and was missing from the locked copy. The owner chose to follow Obsidian, so `%%` comments now count (§8). Obsidian counting links and tags in `%%` comments is long-standing, intended behaviour: [Links that do not affect graph](https://forum.obsidian.md/t/links-that-do-not-affect-graph/28851), [Option to exclude comments from search](https://forum.obsidian.md/t/option-to-exclude-comments-from-search/27631). Links in HTML comments don't count.
+- **`[[Comment Link]]` inside `%%...%%`** is a link to Obsidian, and was missing from the locked copy. The owner chose to follow Obsidian, so `%%` comments now count (section 8). Obsidian counting links and tags in `%%` comments is long-standing, intended behaviour: [Links that do not affect graph](https://forum.obsidian.md/t/links-that-do-not-affect-graph/28851), [Option to exclude comments from search](https://forum.obsidian.md/t/option-to-exclude-comments-from-search/27631). Links in HTML comments don't count.
 - **A property with words around a link** (`note: "see [[Daily/2026-12-26]] here"`) is not a link to Obsidian, so StillCrypt counts a property only when its whole value is one wikilink. This is intended Obsidian behaviour, not a bug: [Links not recognized when substrings of text Properties](https://forum.obsidian.md/t/links-not-recognized-when-substrings-of-text-properties/72602) was closed as unsupported, and [Allow mixing text and links in string fields](https://forum.obsidian.md/t/properties-bases-parse-render-markdown-in-text-properties-allow-mixing-text-and-links-in-string-fields/66542) is an open feature request. If Obsidian adds it, the rule (`WHOLE_VALUE_LINK`) and the golden footers change with it, which is a footer format change.
 
 ## Changes to the requirements

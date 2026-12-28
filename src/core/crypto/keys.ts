@@ -2,18 +2,18 @@ import { CHECK_MESSAGE, DEFAULT_ITERATIONS, HKDF_INFO, MAX_ITERATIONS, MIN_ITERA
 import { StillCryptError } from '../errors';
 import { bufferOf, utf8Encode } from '../format/bytes';
 
-/** Password-hashing parameters; stored in every payload header (FORMAT.md §3, §5). */
+/** Password-hashing parameters; stored in every payload header (FORMAT.md sections 3, 5). */
 export interface KdfParams {
 	readonly salt: Uint8Array;
 	readonly iterations: number;
 }
 
-/** Subkeys derived from the root key (FORMAT.md §4). */
+/** Subkeys derived from the root key (FORMAT.md section 4). */
 export interface VaultKeys {
 	readonly enc: CryptoKey;
 	/**
 	 * Raw bytes, unlike the others: the synthetic IV uses a streaming HMAC (@noble/hashes) so large
-	 * files are never copied into one AAD‖plaintext buffer (memory rule, design §5).
+	 * files are never copied into one AAD || plaintext buffer (memory rule, design section 5).
 	 */
 	readonly iv: Uint8Array;
 	readonly fp: CryptoKey;
@@ -70,7 +70,7 @@ export async function deriveVaultKeys(password: string, p: KdfParams): Promise<V
 	return deriveSubkeys(await deriveRootKey(password, p));
 }
 
-/** HMAC-SHA256(K_check, "stillcrypt-check"), stored in stillcrypt.json (FORMAT.md §12). */
+/** HMAC-SHA256(K_check, "stillcrypt-check"), stored in stillcrypt.json (FORMAT.md section 12). */
 export async function computeCheck(keys: VaultKeys): Promise<Uint8Array> {
 	return new Uint8Array(await subtle().sign('HMAC', keys.check, bufferOf(utf8Encode(CHECK_MESSAGE))));
 }

@@ -1,5 +1,5 @@
 /**
- * How a scope pattern is read (design §9). Patterns are picomatch globs with three
+ * How a scope pattern is read (design section 9). Patterns are picomatch globs with three
  * changes that match what people expect from folder names:
  *
  * - `( ) | + @ !` are literal characters, so "Archive (2024)/**" matches that folder;

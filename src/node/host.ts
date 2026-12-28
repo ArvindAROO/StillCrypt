@@ -1,4 +1,4 @@
-/** The Node Host (design §11 step 1): this process, the clock, and whether another process still runs. */
+/** The Node Host (design section 11 step 1): this process, the clock, and whether another process still runs. */
 import type { Host } from '../core/ports';
 
 export function nodeHost(): Host {

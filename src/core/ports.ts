@@ -1,5 +1,5 @@
 /**
- * What core needs from the host (design §5). Paths are vault-relative POSIX.
+ * What core needs from the host (design section 5). Paths are vault-relative POSIX.
  */
 export interface FileEntry {
 	path: string;
@@ -45,7 +45,7 @@ export interface FileStat {
 	mode: number;
 }
 
-/** The running process, for the op lock (design §11 step 1, ATM-6). */
+/** The running process, for the op lock (design section 11 step 1, ATM-6). */
 export interface Host {
 	pid: number;
 	now(): number;

@@ -66,16 +66,16 @@ The payload is a byte string:
 ## 6. Synthetic IV
 
 ```
-iv = first 12 bytes of HMAC-SHA256(K_iv, AAD ‖ plaintext)
+iv = first 12 bytes of HMAC-SHA256(K_iv, AAD || plaintext)
 ```
 
-`‖` is concatenation. Because the IV is a keyed function of the content, identical content gives identical output and different content gives a different IV, so an IV is never reused for different content under one key.
+`||` is concatenation. Because the IV is a keyed function of the content, identical content gives identical output and different content gives a different IV, so an IV is never reused for different content under one key.
 
 ## 7. Encryption
 
 ```
 sealed  = AES-256-GCM-Encrypt(key = K_enc, iv = iv, plaintext, additional_data = AAD, tag = 128 bits)
-payload = AAD ‖ iv ‖ sealed
+payload = AAD || iv || sealed
 ```
 
 ## 8. Decryption
@@ -83,28 +83,28 @@ payload = AAD ‖ iv ‖ sealed
 1. Parse and validate the payload header (section 13).
 2. Derive `root` and the subkeys from the password, salt and iterations in the header.
 3. `plaintext = AES-256-GCM-Decrypt(K_enc, iv, sealed, AAD)`. A tag failure means a wrong password or a damaged file; the two cannot be told apart.
-4. Optional but recommended: recompute the synthetic IV from `AAD ‖ plaintext` and reject the file if it differs from the stored `iv`. StillCrypt always does this. A decryptor that only wants the content may skip it.
+4. Optional but recommended: recompute the synthetic IV from `AAD || plaintext` and reject the file if it differs from the stored `iv`. StillCrypt always does this. A decryptor that only wants the content may skip it.
 
 ## 9. Markdown container
 
 A locked Markdown file (`.md`) is UTF-8 text with exactly this structure:
 
 ````
-```stillcrypt-v1⏎
-<base64 line 1>⏎
+```stillcrypt-v1\n
+<base64 line 1>\n
 ...
-<base64 line k>⏎
-```⏎
+<base64 line k>\n
+```\n
 ````
 
 optionally followed by a footer:
 
 ```
-%%stillcrypt-links%%⏎
-<footer line>⏎
+%%stillcrypt-links%%\n
+<footer line>\n
 ```
 
-- `⏎` is a line feed (`0x0A`). Writers **must** use LF only.
+- `\n` is a line feed (`0x0A`). Writers **must** use LF only.
 - The base64 text is the standard alphabet (RFC 4648 section 4) with `=` padding, in canonical form. It is split into lines of exactly 76 characters, the last line holding 1 to 76 characters. There are no blank lines.
 - If present, the footer line is non-empty and contains no line break.
 - Nothing may follow: the file ends with the LF after ```` ``` ```` or after the footer line.
@@ -117,7 +117,7 @@ optionally followed by a footer:
 Any other locked file, such as an image or PDF, is:
 
 ```
-"stillcrypt-v1" 0x0A ‖ payload
+"stillcrypt-v1" 0x0A || payload
 ```
 
 The payload bytes follow raw, not base64. The file keeps its original name and extension. Readers **must** also accept `"stillcrypt-v1" 0x0D 0x0A` as the first line.

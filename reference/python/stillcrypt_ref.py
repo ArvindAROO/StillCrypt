@@ -206,7 +206,7 @@ def is_markdown(path: str) -> bool:
 
 
 def is_locked(path: str, data: bytes) -> bool:
-    """FORMAT.md §9-10: the magic prefix of any container version, LF or CR LF."""
+    """FORMAT.md sections 9-10: the magic prefix of any container version, LF or CR LF."""
     pattern = MD_ANY_VERSION if is_markdown(path) else ATT_ANY_VERSION
     return pattern.match(data) is not None
 

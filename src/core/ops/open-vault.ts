@@ -1,5 +1,5 @@
 /**
- * The password check (design §6, ENC-6), before anything changes: decrypt an existing locked
+ * The password check (design section 6, ENC-6), before anything changes: decrypt an existing locked
  * file, else compare against `check` in stillcrypt.json, else this is first setup.
  */
 import type { VaultConfig } from '../config/config';
@@ -27,7 +27,7 @@ const PASSWORD_PROBES = 3;
 /** The vault has never had a password: no locked files and no kdf in the config. */
 export const needsSetup = (config: VaultConfig, scan: ScanResult): boolean => scan.kdfGroups.length === 0 && !config.kdf;
 
-/** At least 12 characters, counted as code points of the NFC form (so "é" counts once, however it was typed). */
+/** At least 12 characters, counted as code points of the NFC form (so U+00E9 counts once, whether typed as one code point or as "e" plus a combining accent). */
 export function assertStrongPassword(password: string): void {
 	if ([...password.normalize('NFC')].length < MIN_PASSWORD_LENGTH) {
 		throw new StillCryptError('WEAK_PASSWORD', `the password must be at least ${MIN_PASSWORD_LENGTH} characters`);

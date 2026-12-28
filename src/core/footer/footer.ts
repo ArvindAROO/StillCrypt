@@ -1,5 +1,5 @@
 /**
- * The footer line of a locked note (design §8): built only from the note's plaintext
+ * The footer line of a locked note (design section 8): built only from the note's plaintext
  * and the vault's footer options, never from an Obsidian cache.
  */
 import { formatLink, formatTag, scanBody, scanNote, type LinkKind, type LinkRef } from './obsidian-syntax';

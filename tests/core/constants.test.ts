@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as C from '../../src/core/constants';
 
-describe('format constants (design §7)', () => {
+describe('format constants (design section 7)', () => {
 	it('header layout adds up', () => {
 		expect(C.AAD_LENGTH).toBe(1 + 1 + 4 + C.SALT_LENGTH);
 		expect(C.HEADER_LENGTH).toBe(C.AAD_LENGTH + C.IV_LENGTH);

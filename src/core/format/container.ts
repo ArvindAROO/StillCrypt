@@ -8,7 +8,7 @@ const ATT_MAGIC_BYTES = utf8Encode(ATTACHMENT_MAGIC);
 const FENCE = MD_CLOSE.slice(0, -1);
 
 /**
- * Any container version counts as locked (FORMAT.md §9.1), so a file from a newer StillCrypt is
+ * Any container version counts as locked (FORMAT.md section 9.1), so a file from a newer StillCrypt is
  * never mistaken for plaintext. Only version 1 can be read.
  */
 const MD_ANY_VERSION = /^```stillcrypt-v([0-9]+)\r?\n/;
@@ -55,7 +55,7 @@ export function buildMarkdownContainer(payload: Uint8Array, footer: string | nul
 	return utf8Encode(text);
 }
 
-/** Exact grammar of FORMAT.md §9, after CRLF→LF; anything else is BAD_CONTAINER or BAD_BASE64. */
+/** Exact grammar of FORMAT.md section 9, after CRLF->LF; anything else is BAD_CONTAINER or BAD_BASE64. */
 export function parseMarkdownContainer(file: Uint8Array): { payload: Uint8Array; footer: string | null } {
 	let text: string;
 	try {

@@ -19,7 +19,7 @@
 
 **Tech Stack:** TypeScript (strict), vitest and fast-check. No new runtime dependency.
 
-**Spec:** `docs/superpowers/specs/2026-12-26-stillcrypt-design.md` §5, §6 (password check, keys), §9, §10 and §11. Roadmap: M3, split by the owner into M3a and M3b on 2026-12-28. The owner approved the M3b design on 2026-12-28, adding that ops must put `.stillcrypt/` into the vault's `.gitignore` now rather than in M5.
+**Spec:** `docs/superpowers/specs/2026-12-26-stillcrypt-design.md` sections 5, 6 (password check, keys), sections 9, 10 and 11. Roadmap: M3, split by the owner into M3a and M3b on 2026-12-28. The owner approved the M3b design on 2026-12-28, adding that ops must put `.stillcrypt/` into the vault's `.gitignore` now rather than in M5.
 
 ## Global Constraints
 
@@ -383,7 +383,7 @@
 ### Task 5: The CLI, the sample vault and the docs
 
 **Files:**
-- Modify: `tools/stillcrypt.ts`, `scripts/make-sample-vault.ts`, `sample-vault/README.md` (regenerated), `.gitignore`, `README.md`, the design doc §11, and the roadmap
+- Modify: `tools/stillcrypt.ts`, `scripts/make-sample-vault.ts`, `sample-vault/README.md` (regenerated), `.gitignore`, `README.md`, the design doc section 11, and the roadmap
 - Delete: `sample-vault/.stillcrypt/staging/0` (`git rm`)
 - Test: `tests/tools/lock-cli.test.ts`, `tests/scripts/sample-vault.test.ts`
 
@@ -427,8 +427,8 @@
   Expected: FAIL, because of an unknown command.
 
 - [ ] **Step 3: Implement** the CLI, the generator change and `git rm`. Docs:
-  - Design doc §11:
-    - config changes ride in the transaction, replacing `write-file-atomic` in the §5 table;
+  - Design doc section 11:
+    - config changes ride in the transaction, replacing `write-file-atomic` in the section 5 table;
     - read-only files are refused;
     - every op (plugin and CLI) adds `.stillcrypt/` to `.gitignore` (owner, 2026-12-28);
     - `passwd` keeps footers verbatim;

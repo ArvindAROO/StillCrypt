@@ -6,7 +6,7 @@ StillCrypt is an Obsidian plugin that locks and unlocks a vault with a password 
 
 ### Features
 
-- **Unchanged notes stay still.** A note you haven’t edited encrypts to exactly the same bytes every time, so Git and sync tools see no change. This is what sets StillCrypt apart.
+- **Unchanged notes stay still.** A note you haven't edited encrypts to exactly the same bytes every time, so Git and sync tools see no change. This is what sets StillCrypt apart.
 - **Your notes lock and the graph survives.** Backlinks and tags can stay readable below the encrypted text. Each has its own checkbox; with both off, the entire file is encrypted.
 - **All or nothing.** An interrupted lock or unlock is always finished or undone, never left half done.
 - **Built-in check.** An fsck option finds damaged, mixed or unexpected files.
@@ -53,19 +53,19 @@ The whole original note, including its properties, is inside the encrypted block
 
 ### Links to headings and blocks
 
-A link such as `[[Alice#Meeting]]` or `[[Alice#^a1b2]]` still connects the two notes in the graph, and its heading name or block ID is readable in the footer. While Alice is locked, clicking it can’t jump to that spot, because the heading or block is inside the encrypted text. It works again after unlocking.
+A link such as `[[Alice#Meeting]]` or `[[Alice#^a1b2]]` still connects the two notes in the graph, and its heading name or block ID is readable in the footer. While Alice is locked, clicking it can't jump to that spot, because the heading or block is inside the encrypted text. It works again after unlocking.
 
 ### Renaming while locked
 
-Obsidian can update a renamed link in the footer, but not in the encrypted text. On unlock, StillCrypt carries the new name into the note, or reports the note if it can’t match the links.
+Obsidian can update a renamed link in the footer, but not in the encrypted text. On unlock, StillCrypt carries the new name into the note, or reports the note if it can't match the links.
 
 ### Interrupted operations
 
-Ordinary filesystems can’t swap many files in one instant, so a mixed state can exist briefly. After a crash, StillCrypt finishes or undoes the operation before allowing anything else.
+Ordinary filesystems can't swap many files in one instant, so a mixed state can exist briefly. After a crash, StillCrypt finishes or undoes the operation before allowing anything else.
 
 ## Requirements
 
-“Must” is needed for version 1. “Should” can slip to a later release.
+"Must" is needed for version 1. "Should" can slip to a later release.
 
 ### Encryption and keys
 
@@ -90,7 +90,7 @@ Ordinary filesystems can’t swap many files in one instant, so a mixed state ca
 | LNK-2 | With both off, the entire file must be encrypted, with no footer. |
 | LNK-3 | With backlinks on, graph links between notes must be the same when locked and unlocked. |
 | LNK-4 | Links inside code blocks, display aliases and external URLs must not appear in the footer. |
-| LNK-5 | Renames made while locked must be applied on unlock, or reported if they can’t be matched. |
+| LNK-5 | Renames made while locked must be applied on unlock, or reported if they can't be matched. |
 | LNK-6 | Heading names and block IDs in links may be exposed. Jumping to them is not required while the target is locked. |
 | LNK-7 | A note with the property `stillcrypt-links: false` must have no footer, whatever the checkboxes say. |
 
@@ -101,7 +101,7 @@ Ordinary filesystems can’t swap many files in one instant, so a mixed state ca
 | ATM-1 | An interruption at any point must end, after restart, in the full previous state or the full new state. |
 | ATM-2 | No original may be replaced until every new version has been written and verified. |
 | ATM-3 | Recovery must run before the panel accepts any other action, and must be safe to repeat. |
-| ATM-4 | If any file can’t be processed before replacement starts, the whole operation must be cancelled. |
+| ATM-4 | If any file can't be processed before replacement starts, the whole operation must be cancelled. |
 | ATM-5 | Files changed by another program must never be overwritten silently. |
 | ATM-6 | Two operations must never run at once on the same vault on one computer. |
 | ATM-7 | Recovery data must not contain an unkeyed hash of any plaintext note. |
@@ -114,7 +114,7 @@ Ordinary filesystems can’t swap many files in one instant, so a mixed state ca
 | FSK-1 | The check must be read-only; repairs need separate confirmation. |
 | FSK-2 | Without a password, it must report the vault state, unfinished operations, damaged headers and unexpected plaintext notes. |
 | FSK-3 | With the password, it must also decrypt every file in memory and report failures. |
-| FSK-4 | It must report footers that don’t match their note. |
+| FSK-4 | It must report footers that don't match their note. |
 | FSK-5 | Results must name each file, the problem and a suggested action. |
 
 ### Scope and performance
@@ -133,27 +133,27 @@ Mobile, Obsidian Sync, hidden filenames, in-memory decryption, sharing between u
 
 ## Side panel
 
-The panel shows the vault’s state, one password field and one main button. The button reads Lock or Unlock depending on the state.
+The panel shows the vault's state, one password field and one main button. The button reads Lock or Unlock depending on the state.
 
 | Control | Type | Default | Behaviour |
 | --- | --- | --- | --- |
-| Status | Label | – | Locked, unlocked, mixed or recovering, with file counts |
+| Status | Label | - | Locked, unlocked, mixed or recovering, with file counts |
 | Password | Password field | Empty | Cleared after every use; Enter runs the main button |
 | Confirm password | Password field | Hidden | Shown at first setup and password change; 12 characters minimum |
-| Lock / Unlock | Button | – | Disabled while an operation or recovery runs |
+| Lock / Unlock | Button | - | Disabled while an operation or recovery runs |
 | Keep backlinks working | Checkbox | On | Leaves link targets readable below the encrypted text |
 | Keep tags working | Checkbox | Off | Leaves tags readable below the encrypted text |
 | Encrypt attachments | Checkbox | Off | Includes images, PDFs and other files |
 | Remember until Obsidian closes | Checkbox | Off | Keeps the keys in memory, so locking needs no retyping |
 | Lock after idle time | Number, minutes | Off | Needs the option above |
 | Excluded folders | List | Empty | These stay in plaintext |
-| Check vault | Button | – | Runs fsck and lists the results |
-| Change password | Button | – | Asks for the current and new password |
-| Export recovery key | Button | – | Asks for the password and warns before showing it |
+| Check vault | Button | - | Runs fsck and lists the results |
+| Change password | Button | - | Asks for the current and new password |
+| Export recovery key | Button | - | Asks for the password and warns before showing it |
 
 With both graph checkboxes off, the panel says that entire files will be encrypted and the graph will show no connections. Changing either one, or the attachments option, changes locked files at the next lock.
 
-There is no “lock when Obsidian closes” option, because Obsidian may quit before the work finishes. The panel shows a reminder while the vault is unlocked instead.
+There is no "lock when Obsidian closes" option, because Obsidian may quit before the work finishes. The panel shows a reminder while the vault is unlocked instead.
 
 ## Suggested design
 

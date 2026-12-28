@@ -35,7 +35,7 @@ export default defineConfig(
 	},
 	...obsidianmd.configs.recommended,
 	{
-		// Design §5: the core must run unchanged in Obsidian, Node CLIs and future hosts.
+		// Design section 5: the core must run unchanged in Obsidian, Node CLIs and future hosts.
 		files: ['src/core/**/*.ts'],
 		rules: {
 			'no-restricted-imports': [
@@ -44,7 +44,7 @@ export default defineConfig(
 					patterns: [
 						{
 							group: ['obsidian', 'electron', 'node:*', 'fs', 'fs/*', 'path', 'path/*'],
-							message: 'src/core must stay host-independent (design §5)',
+							message: 'src/core must stay host-independent (design section 5)',
 						},
 					],
 				},

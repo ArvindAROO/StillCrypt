@@ -1,11 +1,11 @@
 /**
- * The transaction engine (design §11): every operation that changes files goes through here.
+ * The transaction engine (design section 11): every operation that changes files goes through here.
  * It knows nothing about locking or unlocking; a Change says how to produce and check one file.
  *
  * Steps: pre-check, journal, stage, verify (ATM-2) and re-check originals (ATM-5), COMMITTED
  * (the point of no return), swap, clean up. Any failure before COMMITTED rolls back and leaves
  * every original untouched (ATM-4). One file at a time: only paths, sizes, mtimes and
- * fingerprints are kept across files (memory rule, design §5).
+ * fingerprints are kept across files (memory rule, design section 5).
  */
 import type { KdfParams, VaultKeys } from '../crypto/keys';
 import { StillCryptError } from '../errors';

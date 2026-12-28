@@ -1,5 +1,5 @@
 /**
- * `stillcrypt.json` (design §9): the committed vault config that holds every setting
+ * `stillcrypt.json` (design section 9): the committed vault config that holds every setting
  * that affects file bytes, so every machine behaves the same.
  *
  * Parsing is strict (unknown keys are errors, so a typo can't be silently ignored)
@@ -23,7 +23,7 @@ export interface ScopeConfig {
 export interface VaultConfig {
 	version: 1;
 	kdf: KdfParams | null;
-	/** HMAC-SHA256(K_check, "stillcrypt-check"), 32 bytes (FORMAT.md §12). */
+	/** HMAC-SHA256(K_check, "stillcrypt-check"), 32 bytes (FORMAT.md section 12). */
 	check: Uint8Array | null;
 	scope: ScopeConfig;
 	attachments: boolean;

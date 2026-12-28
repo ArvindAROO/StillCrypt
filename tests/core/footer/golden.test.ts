@@ -1,5 +1,5 @@
 /**
- * Golden footers. These pin the footer format (design §8): if one changes, footer
+ * Golden footers. These pin the footer format (design section 8): if one changes, footer
  * bytes of locked notes change, which is a format change, not a refactor.
  */
 import { describe, expect, it } from 'vitest';

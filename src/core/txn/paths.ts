@@ -1,5 +1,5 @@
 /**
- * The working folder of every operation (design §11). It is a dot-folder, so Obsidian and
+ * The working folder of every operation (design section 11). It is a dot-folder, so Obsidian and
  * the scope rules ignore it, and it is kept out of Git, because staging holds plaintext during an unlock.
  */
 import { StillCryptError } from '../errors';

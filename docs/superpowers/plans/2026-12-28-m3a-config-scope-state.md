@@ -21,14 +21,14 @@ Nothing in M3a writes to a vault. Transactions, lock and unlock are M3b.
 
 **Tech Stack:** TypeScript (strict), `picomatch` 4.0.7 (exact, imported as `picomatch/posix`) with `@types/picomatch`, vitest and fast-check. Node `fs/promises` is used only in `src/node`.
 
-**Spec:** `docs/superpowers/specs/2026-12-26-stillcrypt-design.md` §5, §9 and §10, plus the requirements doc SCP-1 and SCP-2 and the settings table. Roadmap: M3, split by the owner into M3a and M3b on 2026-12-28.
+**Spec:** `docs/superpowers/specs/2026-12-26-stillcrypt-design.md` sections 5, 9 and 10, plus the requirements doc SCP-1 and SCP-2 and the settings table. Roadmap: M3, split by the owner into M3a and M3b on 2026-12-28.
 
 ## Global Constraints
 
 - **Imports in `src/core/**`.** No `obsidian` and no `node:*`. The new allowed library is `picomatch/posix`, which does no platform detection and always uses `/`.
 - **Memory.** Never load the whole vault. The scan reads only the first `KDF_PROBE_BYTES` (128) of each file and keeps only paths and small metadata (the per-file rule).
 - **Paths.** Every path in core is vault-relative POSIX: separated by `/`, with no leading `/` or `./`, and no `..` segments. Matching uses the NFC form of the path. The original string is kept for I/O, because macOS can report NFD names.
-- **Always excluded** (spec §9, SCP-1):
+- **Always excluded** (spec section 9, SCP-1):
   - `stillcrypt.json`;
   - any path with a segment that starts with `.`, which covers `.obsidian/`, `.git/`, `.stillcrypt/`, `.gitignore`, `.trash/` and dot-files in general.
 - **Defaults** (from the requirements settings table) when `stillcrypt.json` is missing or a field is absent: `scope: { mode: 'exclude', patterns: [] }`, `attachments: false`, `footer: { links: true, tags: false }`, and no `kdf` or `check`.
@@ -38,9 +38,9 @@ Nothing in M3a writes to a vault. Transactions, lock and unlock are M3b.
   - `kdf` and `check` are either both present or both absent.
   - The salt is canonical base64 of 16 bytes, iterations are within 600,000 to 10,000,000, and `check` is canonical base64 of 32 bytes.
   - Patterns are non-empty strings with no leading `/`, no `\` and no `..` segment.
-  - Errors are `StillCryptError('BAD_CONFIG', …)` and name the field.
+  - Errors are `StillCryptError('BAD_CONFIG', ...)` and name the field.
 - **Serialising.** Output is deterministic: fixed key order, 2-space indentation, and a trailing LF. Reading and writing again gives identical bytes, so the config never churns in Git.
-- **State rules** (spec §10):
+- **State rules** (spec section 10):
   - **Recovering** if `.stillcrypt/journal.json` exists.
   - Otherwise **Unlocked** if there are no encrypted files. This covers an empty vault too (designer's call).
   - Otherwise **Locked** if there is no in-scope plaintext.
@@ -90,7 +90,7 @@ Nothing in M3a writes to a vault. Transactions, lock and unlock are M3b.
 
 - [ ] **Step 1: Write the failing tests**
   - `parseConfig(utf8('{"version":1}'))` deep-equals `defaultConfig()`.
-  - A full config round-trips: parse, serialise, then parse again gives an equal object, and serialising twice gives identical bytes. The exact bytes for the spec §9 example, with real base64 values, are pinned in the test as a string literal: keys in the order `version, kdf{salt, iterations}, check, scope{mode, patterns}, attachments, footer{links, tags}`, 2-space indentation, trailing `\n`.
+  - A full config round-trips: parse, serialise, then parse again gives an equal object, and serialising twice gives identical bytes. The exact bytes for the spec section 9 example, with real base64 values, are pinned in the test as a string literal: keys in the order `version, kdf{salt, iterations}, check, scope{mode, patterns}, attachments, footer{links, tags}`, 2-space indentation, trailing `\n`.
   - Each of these throws `BAD_CONFIG`, and the message contains the named field:
     - not JSON (`config`);
     - a JSON array (`config`);
@@ -219,7 +219,7 @@ Nothing in M3a writes to a vault. Transactions, lock and unlock are M3b.
   - A config with a different `kdf` gives `config-mismatch`. A config with no `kdf` gives no mismatch.
   - Review Focus 4:
     - `'```stillcrypt-v1\nnot base64!\n```\n'` gives `damaged-header` with its path, and still counts as encrypted;
-    - `'```stillcrypt-v2\n…'` gives `unsupported-version`;
+    - `'```stillcrypt-v2\n...'` gives `unsupported-version`;
     - a zero-byte `a.md` is plaintext in scope.
   - Memory rule: the scan makes no `read` calls, and every `readHead` asks for at most `KDF_PROBE_BYTES`.
   - The walk is called with a `skipDir` that is true for `.git`.

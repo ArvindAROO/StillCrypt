@@ -1,5 +1,5 @@
 /**
- * Recovery after a crash (design §11, ATM-3). Idempotent: it can itself be interrupted and run again.
+ * Recovery after a crash (design section 11, ATM-3). Idempotent: it can itself be interrupted and run again.
  * - No COMMITTED: roll back. The originals were never touched.
  * - COMMITTED: roll forward, renaming each staged file still present over its original.
  * - An original that no longer matches the journal is a conflict. With the password, one whose

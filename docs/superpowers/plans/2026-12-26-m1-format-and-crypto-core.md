@@ -12,14 +12,14 @@
 
 ## Global Constraints
 
-- Node ≥ 24, npm. TypeScript `^5.8` (not 7.x). tsconfig as in the official sample plugin, `strict`, `noUncheckedIndexedAccess`.
+- Node >= 24, npm. TypeScript `^5.8` (not 7.x). tsconfig as in the official sample plugin, `strict`, `noUncheckedIndexedAccess`.
 - `src/core/**` may import only other core files, `@scure/base`, and later-approved libraries. No `obsidian`, `electron`, `node:*`, `fs` or `path`. ESLint enforces this.
 - Use a maintained library wherever one exists. Custom code only for the format and the synthetic-IV construction.
 - File contents are handled as `Uint8Array` end to end. Plaintext is never decoded to a string and re-encoded on the encrypt or decrypt path (ENC-3).
 - Errors are `StillCryptError` with a `code`. No message, log or exception may contain a password, key bytes or plaintext (ENC-8).
 - No network requests (SCP-3).
-- Pinned values (spec §6–7): format version `1`; suite `1`; `DEFAULT_ITERATIONS = 600000`; reader bounds `600000`–`10000000`; salt 16 bytes; IV 12 bytes; GCM tag 16 bytes; header 34 bytes, AAD = first 22; base64 lines 76 chars; HKDF-SHA256 with empty salt and `info` strings `stillcrypt/v1/enc`, `stillcrypt/v1/iv`, `stillcrypt/v1/fp`, `stillcrypt/v1/check`; check message `stillcrypt-check`; password NFC-normalized then UTF-8; `MIN_PASSWORD_LENGTH = 12`.
-- Container bytes (spec §7): Markdown = ```` ```stillcrypt-v1\n ```` + base64 lines each ending `\n` + ```` ```\n ````, then if a footer exists `%%stillcrypt-links%%\n` + footer + `\n`. Attachment = `stillcrypt-v1\n` + raw payload. Writers emit LF only. Readers accept CRLF in the Markdown container and in the attachment magic line.
+- Pinned values (spec sections 6-7): format version `1`; suite `1`; `DEFAULT_ITERATIONS = 600000`; reader bounds `600000`-`10000000`; salt 16 bytes; IV 12 bytes; GCM tag 16 bytes; header 34 bytes, AAD = first 22; base64 lines 76 chars; HKDF-SHA256 with empty salt and `info` strings `stillcrypt/v1/enc`, `stillcrypt/v1/iv`, `stillcrypt/v1/fp`, `stillcrypt/v1/check`; check message `stillcrypt-check`; password NFC-normalized then UTF-8; `MIN_PASSWORD_LENGTH = 12`.
+- Container bytes (spec section 7): Markdown = ```` ```stillcrypt-v1\n ```` + base64 lines each ending `\n` + ```` ```\n ````, then if a footer exists `%%stillcrypt-links%%\n` + footer + `\n`. Attachment = `stillcrypt-v1\n` + raw payload. Writers emit LF only. Readers accept CRLF in the Markdown container and in the attachment magic line.
 - `manifest.json`: `id` `stillcrypt`, `isDesktopOnly: true`. Never change the id after release.
 - The Python reference must be written from `docs/FORMAT.md` only, without reading `src/`. Its independence is the guard against a shared bug.
 
@@ -57,7 +57,7 @@ Run `git init`, then create the config files, copying the official sample plugin
   - `typecheck`: `tsc -noEmit`
   - `lint`: `eslint .`
 - Dev dependencies: `obsidian`, `typescript@^5.8`, `esbuild`, `eslint`, `eslint-plugin-obsidianmd`, `typescript-eslint`, `@eslint/js`, `globals`, `jiti`, `vitest`, `fast-check`, `@types/node`. Dependency: `@scure/base`.
-- `eslint.config.mts`: add a block for `src/core/**/*.ts` with `no-restricted-imports` banning the patterns `obsidian`, `electron`, `node:*`, `fs`, `fs/*` and `path`, message `"src/core must stay host-independent (design §5)"`.
+- `eslint.config.mts`: add a block for `src/core/**/*.ts` with `no-restricted-imports` banning the patterns `obsidian`, `electron`, `node:*`, `fs`, `fs/*` and `path`, message `"src/core must stay host-independent (design section 5)"`.
 - `manifest.json`: `{ "id": "stillcrypt", "name": "StillCrypt", "version": "0.1.0", "minAppVersion": "1.13.0", "description": "Lock and unlock a vault with a password; unchanged notes encrypt to identical bytes.", "author": "Arvind Krishna", "isDesktopOnly": true }`. `versions.json`: `{ "0.1.0": "1.13.0" }`.
 - `.gitignore`: `node_modules/`, `main.js`, `dist/`, `coverage/`, `reference/python/.venv/`, `__pycache__/`, `.obsidian-cache/`.
 - `src/plugin/main.ts`: `export default class StillCryptPlugin extends Plugin {}` with empty `onload`.
@@ -68,7 +68,7 @@ Run `git init`, then create the config files, copying the official sample plugin
 // tests/core/constants.test.ts
 import { describe, expect, it } from 'vitest';
 import * as C from '../../src/core/constants';
-describe('format constants (design §7)', () => {
+describe('format constants (design section 7)', () => {
   it('header layout adds up', () => {
     expect(C.AAD_LENGTH).toBe(1 + 1 + 4 + C.SALT_LENGTH);
     expect(C.HEADER_LENGTH).toBe(C.AAD_LENGTH + C.IV_LENGTH);
@@ -128,7 +128,7 @@ git add -A && git commit -m "Scaffold StillCrypt plugin with host-independent co
 
 **Interfaces:**
 - Produces:
-  - `test-vectors/v1.json` with the schema below. Tasks 4–7 read it.
+  - `test-vectors/v1.json` with the schema below. Tasks 4-7 read it.
 
 ```json
 {
@@ -136,10 +136,10 @@ git add -A && git commit -m "Scaffold StillCrypt plugin with host-independent co
   "password": "correct horse battery staple ✓ é",
   "password_nfd": "<same password, NFD-normalized>",
   "kdf": { "salt_b64": "AAECAwQFBgcICQoLDA0ODw==", "iterations": 600000 },
-  "root_hex": "…",
-  "check_b64": "…",
+  "root_hex": "...",
+  "check_b64": "...",
   "cases": [
-    { "name": "…", "path": "Notes/a.md", "plaintext_b64": "…", "footer": null, "iv_hex": "…", "payload_b64": "…", "file_b64": "…" }
+    { "name": "...", "path": "Notes/a.md", "plaintext_b64": "...", "footer": null, "iv_hex": "...", "payload_b64": "...", "file_b64": "..." }
   ]
 }
 ```
@@ -157,20 +157,20 @@ git add -A && git commit -m "Scaffold StillCrypt plugin with host-independent co
 
 - [ ] **Step 1: Write `docs/FORMAT.md`**
 
-It is the normative spec, from design §6–7. Required sections:
+It is the normative spec, from design sections 6-7. Required sections:
 1. Overview: what is encrypted, and what is not (paths, footer).
 2. Password normalization (NFC, UTF-8).
 3. PBKDF2-HMAC-SHA256 parameters.
 4. HKDF-SHA256: empty salt, which RFC 5869 defines as equal to 32 zero bytes; the four exact `info` strings; 32-byte outputs.
-5. Payload byte table, with AAD = bytes 0–21.
-6. Synthetic IV: `HMAC-SHA256(K_iv, aad ‖ plaintext)[0..12]`.
+5. Payload byte table, with AAD = bytes 0-21.
+6. Synthetic IV: `HMAC-SHA256(K_iv, aad || plaintext)[0..12]`.
 7. AES-256-GCM with 128-bit tag.
 8. Decryption, including the optional IV re-check.
 9. Markdown container: the exact bytes, the base64 alphabet (standard, padded), 76-character lines, an LF writer and CRLF-tolerant readers.
 10. Attachment container.
 11. Footer: opaque to decryption; its content is defined by the plugin.
 12. Check value.
-13. Reader validation rules: reject unknown version or suite, iterations outside 600000–10000000, salt not 16 bytes, non-canonical base64, payload shorter than 34+16 bytes.
+13. Reader validation rules: reject unknown version or suite, iterations outside 600000-10000000, salt not 16 bytes, non-canonical base64, payload shorter than 34+16 bytes.
 14. "Decrypting without StillCrypt": the Node CLI and the Python reference.
 
 - [ ] **Step 2: Write the failing Python tests**
@@ -191,7 +191,7 @@ Expected: FAIL (module not found).
 
 - [ ] **Step 4: Implement `stillcrypt_ref.py` from FORMAT.md only, then `gen_vectors.py`**
 
-Use `cryptography`'s `PBKDF2HMAC`, `HKDF`, `HMAC` and `AESGCM`, and `unicodedata.normalize('NFC', …)`. The generator is deterministic: fixed salt `000102…0f`, and plaintexts fixed or from `random.Random(1)`.
+Use `cryptography`'s `PBKDF2HMAC`, `HKDF`, `HMAC` and `AESGCM`, and `unicodedata.normalize('NFC', ...)`. The generator is deterministic: fixed salt `000102...0f`, and plaintexts fixed or from `random.Random(1)`.
 
 Cases (names exact):
 - `md-empty`: 0 bytes, `.md`
@@ -338,7 +338,7 @@ Expected: FAIL.
 
 - [ ] **Step 3: Implement `keys.ts`**
 
-- PBKDF2 via `subtle.importKey('raw', utf8Encode(password.normalize('NFC')), 'PBKDF2', …)` then `deriveBits(256)`.
+- PBKDF2 via `subtle.importKey('raw', utf8Encode(password.normalize('NFC')), 'PBKDF2', ...)` then `deriveBits(256)`.
 - HKDF: import the root key as `'HKDF'`, then call `deriveKey` once per `HKDF_INFO` entry, with `salt: new Uint8Array(0)` and hash `SHA-256`.
 - Call `validateKdfParams` first.
 
@@ -422,9 +422,9 @@ Expected: FAIL.
 
 - **Seal:**
   1. `aad = encodeAad(p)`
-  2. `iv = HMAC(keys.iv, aad ‖ plaintext)[0..12]`
+  2. `iv = HMAC(keys.iv, aad || plaintext)[0..12]`
   3. `sealed = AES-GCM(keys.enc, iv, plaintext, aad, tagLength 128)`
-  4. return `aad ‖ iv ‖ sealed`
+  4. return `aad || iv || sealed`
 - **Open:**
   1. `parsePayload`
   2. GCM decrypt; any failure becomes `DECRYPT_FAILED`
@@ -518,7 +518,7 @@ Expected: FAIL.
 
 - **Markdown parse:** decode as fatal UTF-8 (a failure becomes `BAD_CONTAINER`), replace `\r\n` with `\n`, then require the exact grammar from Global Constraints:
   - `MD_OPEN`
-  - one or more base64 lines: all but the last exactly 76 characters, the last 1–76
+  - one or more base64 lines: all but the last exactly 76 characters, the last 1-76
   - `MD_CLOSE`
   - then either end of file, or `FOOTER_MARKER\n` + one non-empty line + `\n` + end of file
 

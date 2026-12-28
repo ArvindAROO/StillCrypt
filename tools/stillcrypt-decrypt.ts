@@ -1,5 +1,5 @@
 /**
- * stillcrypt-decrypt: decrypt StillCrypt v1 files without Obsidian (docs/FORMAT.md §14).
+ * stillcrypt-decrypt: decrypt StillCrypt v1 files without Obsidian (docs/FORMAT.md section 14).
  *
  *   stillcrypt-decrypt <file|vault-dir> [--out <dir>] [--password-stdin]
  *
@@ -96,7 +96,7 @@ function isInside(child: string, parent: string): boolean {
 	return c === p || c.startsWith(p.endsWith(sep) ? p : p + sep);
 }
 
-/** Reads the password, removing one trailing "\n" or "\r\n" (FORMAT.md §14). */
+/** Reads the password, removing one trailing "\n" or "\r\n" (FORMAT.md section 14). */
 async function readPassword(fromStdin: boolean): Promise<string> {
 	if (fromStdin) {
 		const chunks: Buffer[] = [];

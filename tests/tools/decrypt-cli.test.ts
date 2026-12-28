@@ -40,7 +40,7 @@ beforeAll(() => {
 
 afterAll(() => rmSync(root, { recursive: true, force: true }));
 
-describe('stillcrypt-decrypt CLI (FORMAT.md §14)', () => {
+describe('stillcrypt-decrypt CLI (FORMAT.md section 14)', () => {
 	it('decrypts a single file to stdout', () => {
 		const c = v.cases.find((x) => x.name === 'md-ascii-lf')!;
 		const r = run([join(vault, c.path), '--password-stdin'], v.password);

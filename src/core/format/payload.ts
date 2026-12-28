@@ -10,7 +10,7 @@ export interface ParsedPayload {
 	readonly sealed: Uint8Array;
 }
 
-/** version ‖ suite ‖ iterations (uint32 BE) ‖ salt: the 22 authenticated header bytes (FORMAT.md §5). */
+/** version || suite || iterations (uint32 BE) || salt: the 22 authenticated header bytes (FORMAT.md section 5). */
 export function encodeAad(p: KdfParams): Uint8Array {
 	validateKdfParams(p);
 	return concatBytes(new Uint8Array([FORMAT_VERSION, SUITE_V1]), writeUint32BE(p.iterations), p.salt);

@@ -1,5 +1,5 @@
 /**
- * The shared start of every operation (design §11 steps 1 and 3): take the op lock, keep
+ * The shared start of every operation (design section 11 steps 1 and 3): take the op lock, keep
  * .stillcrypt/ out of Git, read the config, scan, and refuse while anything is wrong.
  */
 import { CONFIG_PATH, readConfig, serializeConfig, type VaultConfig } from '../config/config';

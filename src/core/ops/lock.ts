@@ -1,5 +1,5 @@
 /**
- * Lock (design §9, §11): encrypt every in-scope plaintext file, one transaction. Locked files are
+ * Lock (design sections 9, 11): encrypt every in-scope plaintext file, one transaction. Locked files are
  * never re-encrypted (owner's decision) and files over MAX_ENCRYPT_BYTES stay as they are.
  */
 import { decryptFile, encryptFile } from '../file-codec';

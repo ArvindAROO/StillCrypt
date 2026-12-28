@@ -94,7 +94,7 @@ describe('parseConfig', () => {
 		rejects(make(), field);
 	});
 
-	it('survives serialise → parse → serialise for any valid config (property)', async () => {
+	it('survives serialise -> parse -> serialise for any valid config (property)', async () => {
 		const pattern = fc.stringMatching(/^[A-Za-z0-9 _*-]{1,8}(\/[A-Za-z0-9 _*-]{1,8}){0,2}$/);
 		const config: fc.Arbitrary<VaultConfig> = fc.record({
 			version: fc.constant(1 as const),

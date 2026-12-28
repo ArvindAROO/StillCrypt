@@ -1,6 +1,6 @@
 /**
  * StillCrypt v1 format constants. Every value here is pinned by docs/FORMAT.md and
- * design §6–7; changing one is a format change, not a refactor.
+ * design sections 6-7; changing one is a format change, not a refactor.
  */
 
 export const FORMAT_VERSION = 1;
