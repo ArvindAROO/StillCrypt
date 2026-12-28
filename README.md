@@ -151,7 +151,18 @@ node dist/tools/stillcrypt.mjs status path/to/vault          # summary
 node dist/tools/stillcrypt.mjs status path/to/vault --list   # plus one line per file
 ```
 
-It exits 0 when all is well, 3 when it finds a problem (such as files locked with different salts, or a damaged header), and 1 for a bad `stillcrypt.json`. `lock` and `unlock` commands are coming in M3.
+It exits 0 when all is well, 3 when it finds a problem (such as files locked with different salts, or a damaged header), and 1 for a bad `stillcrypt.json`.
+
+The same tool locks and unlocks, until the plugin arrives in M4:
+
+```sh
+node dist/tools/stillcrypt.mjs lock    path/to/vault   # asks for the password (twice on first use)
+node dist/tools/stillcrypt.mjs unlock  path/to/vault
+node dist/tools/stillcrypt.mjs passwd  path/to/vault   # change the password
+node dist/tools/stillcrypt.mjs recover path/to/vault   # finish or undo an operation a crash interrupted
+```
+
+Each is all-or-nothing, and each first finishes or undoes anything a crash left behind. `--password-stdin` reads the password from standard input instead (for `passwd`, the current one and then the new one, one per line). Every operation adds `.stillcrypt/` to the vault's `.gitignore`, because its working folder briefly holds plaintext during an unlock. Exit codes: 0 done, 1 usage or bad config, 2 wrong or too-short password, 3 the vault has problems or read-only files, 4 another operation is running, a file changed mid-way, or recovery needs you.
 
 ## Try it: the sample vault
 
@@ -164,7 +175,7 @@ It exits 0 when all is well, 3 when it finds a problem (such as files locked wit
 | M0 | Check how Obsidian treats locked notes, footers and file swaps | **Done** |
 | M1 | File format, encryption core, Python reference, test vectors, decrypt CLI | **Done** |
 | M2 | Link and tag footer, rename mapping | **Done** |
-| M3 | Vault engine: config and scope rules, vault state and `status` (M3a, done); all-or-nothing lock and unlock, crash recovery, password change (M3b) | In progress |
+| M3 | Vault engine: config and scope rules, vault state, all-or-nothing lock and unlock, crash recovery, password change, and the `stillcrypt` CLI | **Done** |
 | M4 | Obsidian plugin: side panel, open-note handling, idle lock | Planned |
 | M5 | Git: commit, push, pull, joining from a second machine, conflict copies, pre-commit hook | Planned |
 | M6 | Vault check (fsck), recovery key, release | Planned |
@@ -189,7 +200,7 @@ reference/python/.venv/bin/pip install -r reference/python/requirements.txt
 reference/python/.venv/bin/pytest reference/python
 ```
 
-Layout: `src/core/` holds the format, crypto, footer, config, scope rules and vault scan, with no Obsidian or Node dependencies. `src/node/` has the Node file access. `src/plugin/` is the Obsidian layer. `tools/` has the CLIs. `reference/python/` is the independent implementation that also generates the test vectors.
+Layout: `src/core/` holds the format, crypto, footer, config, scope rules, vault scan, transaction engine (`txn/`) and operations (`ops/`), with no Obsidian or Node dependencies. `src/node/` has the Node file access and process info. `src/plugin/` is the Obsidian layer. `tools/` has the CLIs. `reference/python/` is the independent implementation that also generates the test vectors.
 
 ## License
 

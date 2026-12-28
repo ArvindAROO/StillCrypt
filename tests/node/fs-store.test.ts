@@ -104,4 +104,81 @@ describe('nodeFileStore', () => {
 		await expect(store.readHead('a/../../x', 1)).rejects.toThrow(/outside the vault/);
 		await expect(store.exists('/etc/passwd')).rejects.toThrow(/outside the vault/);
 	});
+
+	describe('write side', () => {
+		const bytes = (t: string) => new TextEncoder().encode(t);
+
+		it('write creates parent folders and replaces; read returns the bytes', async () => {
+			const store = nodeFileStore(root);
+			await store.write('x/y/z.md', bytes('one'));
+			await store.write('x/y/z.md', bytes('two'));
+			expect(new TextDecoder().decode(await store.read('x/y/z.md'))).toBe('two');
+		});
+
+		it('createExclusive creates parent folders and refuses an existing file', async () => {
+			const store = nodeFileStore(root);
+			expect(await store.createExclusive('.stillcrypt/op.lock', bytes('1'))).toBe(true);
+			expect(await store.createExclusive('.stillcrypt/op.lock', bytes('2'))).toBe(false);
+			expect(new TextDecoder().decode(await store.read('.stillcrypt/op.lock'))).toBe('1');
+		});
+
+		it('rename replaces an existing file', async () => {
+			put('a.md', 'old');
+			put('s/0', 'new');
+			const store = nodeFileStore(root);
+			await store.rename('s/0', 'a.md');
+			expect(new TextDecoder().decode(await store.read('a.md'))).toBe('new');
+			expect(await store.exists('s/0')).toBe(false);
+		});
+
+		it('remove and removeDir accept missing paths', async () => {
+			put('d/e/f.md', 'f');
+			const store = nodeFileStore(root);
+			await store.remove('nope.md');
+			await store.removeDir('nope');
+			await store.removeDir('d');
+			expect(await store.exists('d/e/f.md')).toBe(false);
+		});
+
+		it('stat reports kind, size, mtime and mode, and null when missing', async () => {
+			put('d/a.md', 'abc');
+			const store = nodeFileStore(root);
+			const s = await store.stat('d/a.md');
+			expect(s).toMatchObject({ kind: 'file', size: 3 });
+			expect(s!.mtimeMs).toBeGreaterThan(0);
+			expect(s!.mode & 0o200).toBe(0o200);
+			expect((await store.stat('d'))?.kind).toBe('dir');
+			expect(await store.stat('missing/x')).toBeNull();
+			expect(await store.stat('d/a.md/x')).toBeNull();
+		});
+
+		it.skipIf(!canSymlink)('stat never follows a symlink', async () => {
+			mkdirSync(join(root, 'real'));
+			symlinkSync(join(root, 'real'), join(root, 'link'), 'junction');
+			expect((await nodeFileStore(root).stat('link'))?.kind).toBe('other');
+		});
+
+		it('setMode can make a file read-only (on Windows too)', async () => {
+			put('r.md', 'r');
+			const store = nodeFileStore(root);
+			await store.setMode('r.md', 0o444);
+			expect((await store.stat('r.md'))!.mode & 0o200).toBe(0);
+			await store.setMode('r.md', 0o644);
+		});
+
+		it('syncDir works on the root and on a folder', async () => {
+			put('x/a.md', 'a');
+			const store = nodeFileStore(root);
+			await store.syncDir('');
+			await store.syncDir('x');
+		});
+
+		it('every write method refuses paths that leave the vault', async () => {
+			const store = nodeFileStore(root);
+			await expect(store.write('../x', bytes('x'))).rejects.toThrow(/outside the vault/);
+			await expect(store.rename('a', '../b')).rejects.toThrow(/outside the vault/);
+			await expect(store.removeDir('..')).rejects.toThrow(/outside the vault/);
+			await expect(store.stat('/etc')).rejects.toThrow(/outside the vault/);
+		});
+	});
 });

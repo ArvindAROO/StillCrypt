@@ -26,6 +26,8 @@ Record pass or fail for each:
 5. **A file swap counts as an edit, not a delete.** With Obsidian open, run this in a terminal from this folder:
 
    ```sh
+   mkdir -p .stillcrypt/staging
+   printf '# Swap target\n\nReplaced by a rename from .stillcrypt/staging/0 (check 5).\n' > .stillcrypt/staging/0
    mv .stillcrypt/staging/0 "M0 checks/Swap target.md"
    ```
 

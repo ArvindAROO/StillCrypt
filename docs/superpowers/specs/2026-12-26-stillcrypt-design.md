@@ -101,7 +101,7 @@ test-vectors/      fixed inputs and expected outputs, used by TS and Python test
 | Markdown structure: code blocks, inline code, HTML | `@lezer/markdown` (pinned) |
 | Frontmatter / properties | `yaml` |
 | Globs | `picomatch` |
-| Atomic single-file write (`stillcrypt.json`) | `write-file-atomic` |
+| Atomic write of `stillcrypt.json` | the transaction engine below (it is staged as one more file); no library *(M3b, 2026-12-28)* |
 | Property-based tests | `fast-check` (dev only) |
 | End-to-end tests in real Obsidian | `wdio-obsidian-service` (as Templater does) |
 | Unit tests | `vitest` |
@@ -236,7 +236,7 @@ Out-of-scope plaintext never counts. **In Mixed, the main button reads Lock** *(
 
 ## 11. Operations and atomicity
 
-All operations go through one transaction engine in `core/txn`, with working files in `.stillcrypt/` (a dot-folder, so Obsidian ignores it). The plugin adds `.stillcrypt/` to `.gitignore`, because staging holds plaintext during an unlock.
+All operations go through one transaction engine in `core/txn`, with working files in `.stillcrypt/` (a dot-folder, so Obsidian ignores it). Every operation (plugin and CLI) first adds `.stillcrypt/` to the vault's `.gitignore`, creating the file if needed and keeping its line endings, because staging holds plaintext during an unlock and a crash can leave it behind until recovery (owner's decision, 2026-12-28).
 
 **Steps (lock, unlock, password change and footer rewrite all share them):**
 
@@ -256,9 +256,15 @@ All operations go through one transaction engine in `core/txn`, with working fil
 - **`COMMITTED` present** (roll forward): for each journal entry whose staged file still exists, check that the original still matches the journal's size and mtime, then rename. Entries already swapped are skipped.
 - **An original no longer matches**: stop and report it as a conflict, and offer the password for an exact fingerprint check. Recovery doesn't need the password unless something doesn't match.
 
+**Decisions made while building it (M3b, 2026-12-28):**
+- Changes to `stillcrypt.json` (kdf and check on first lock, or when the headers have to supply them; a new salt on password change) are staged as one more file of the same transaction, so files and config can't disagree after a crash. Unlock keeps kdf and check, so the next lock reuses the salt.
+- Any scan problem refuses the operation before anything changes. So does a read-only file in the plan: Windows can't replace one, and someone made it read-only on purpose. Staged files copy the original's permission bits.
+- A `.stillcrypt` or `.stillcrypt/staging` that isn't a plain folder (a symlink, a file) is refused, so staging can't write plaintext outside the vault.
+- The journal records the kdf and check of the key its fingerprints use, so recovery can verify a password against it. A conflict found by recovery can be skipped explicitly (`stillcrypt recover --skip-conflicts`), leaving those originals as they are.
+
 **Password change**:
 - While unlocked: update only `kdf` and `check` in `stillcrypt.json`.
-- While locked or mixed: one transaction re-encrypts every locked file under the new salt and key, so every file changes once.
+- While locked or mixed: one transaction re-encrypts every locked file under the new salt and key, so every file changes once. Each footer is kept exactly as it is on disk, so renames made while locked still carry back on unlock. Plaintext files stay plaintext.
 
 ## 12. Git integration
 

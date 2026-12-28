@@ -29,3 +29,4 @@ __pycache__/
 # sample vault: your Obsidian settings and trash for it
 sample-vault/.obsidian/
 sample-vault/.trash/
+sample-vault/.stillcrypt/

@@ -11,6 +11,7 @@ import { isLocked } from './format/container';
 import type { FileStore } from './ports';
 import { compileScope, isAlwaysExcluded, isAlwaysExcludedDir, type FileKind } from './scope/scope';
 import { MAX_ENCRYPT_BYTES } from './constants';
+import { JOURNAL_PATH } from './txn/paths';
 
 export type VaultState = 'recovering' | 'locked' | 'unlocked' | 'mixed';
 
@@ -33,11 +34,11 @@ export interface KdfGroup {
 export interface ScanResult {
 	state: VaultState;
 	/** In-scope plaintext: what a lock would encrypt, in walk order. */
-	toEncrypt: Array<{ path: string; kind: FileKind }>;
+	toEncrypt: Array<{ path: string; kind: FileKind; size: number; mtimeMs: number }>;
 	/** In-scope plaintext over MAX_ENCRYPT_BYTES: never encrypted, left as it is, shown as a warning. */
 	tooLarge: Array<{ path: string; kind: FileKind; size: number }>;
 	/** Every locked file, in walk order, whatever the scope says. */
-	encrypted: string[];
+	encrypted: Array<{ path: string; size: number; mtimeMs: number }>;
 	/** Locked files the rules no longer cover; they stay locked until the next unlock. */
 	encryptedOutOfScope: string[];
 	/** One per distinct (salt, iterations) among readable headers. */
@@ -45,19 +46,35 @@ export interface ScanResult {
 	problems: ScanProblem[];
 }
 
-export const JOURNAL_PATH = '.stillcrypt/journal.json';
+export { JOURNAL_PATH };
+
+/** One line per problem, for messages and the CLI; names paths only. */
+export function describeProblem(p: ScanProblem): string {
+	switch (p.kind) {
+		case 'mixed-salts':
+			return 'encrypted files use different salts';
+		case 'config-mismatch':
+			return 'stillcrypt.json\'s salt or iterations differ from the encrypted files';
+		case 'damaged-header':
+			return `damaged header: ${p.path}`;
+		case 'unsupported-version':
+			return `unsupported format version: ${p.path}`;
+		case 'unreadable':
+			return `can't read: ${p.path}`;
+	}
+}
 
 export async function scanVault(store: FileStore, config: VaultConfig): Promise<ScanResult> {
 	const scope = compileScope(config);
 	const toEncrypt: ScanResult['toEncrypt'] = [];
 	const tooLarge: ScanResult['tooLarge'] = [];
-	const encrypted: string[] = [];
+	const encrypted: ScanResult['encrypted'] = [];
 	const encryptedOutOfScope: string[] = [];
 	const groups = new Map<string, KdfGroup>();
 	const fileProblems: ScanProblem[] = [];
 
 	for await (const entry of store.walk(isAlwaysExcludedDir)) {
-		const { path } = entry;
+		const { path, size, mtimeMs } = entry;
 		if (isAlwaysExcluded(path)) continue;
 		if (entry.unreadable) {
 			fileProblems.push({ kind: 'unreadable', path });
@@ -75,10 +92,10 @@ export async function scanVault(store: FileStore, config: VaultConfig): Promise<
 		const kind = scope.kindOf(path);
 		if (!isLocked(path, head)) {
 			if (kind && entry.size > MAX_ENCRYPT_BYTES) tooLarge.push({ path, kind, size: entry.size });
-			else if (kind) toEncrypt.push({ path, kind });
+			else if (kind) toEncrypt.push({ path, kind, size, mtimeMs });
 			continue;
 		}
-		encrypted.push(path);
+		encrypted.push({ path, size, mtimeMs });
 		if (!kind) encryptedOutOfScope.push(path);
 		try {
 			const { salt, iterations } = peekKdfParams(path, head);

@@ -10,6 +10,7 @@ import { validateKdfParams, type KdfParams } from '../crypto/keys';
 import { StillCryptError } from '../errors';
 import type { FooterOptions } from '../footer/footer';
 import { fromBase64Strict, toBase64, utf8Decode, utf8Encode } from '../format/bytes';
+import type { FileStore } from '../ports';
 import { isUsableGlob } from '../scope/glob';
 
 export const CONFIG_PATH = 'stillcrypt.json';
@@ -137,4 +138,10 @@ export function serializeConfig(c: VaultConfig): Uint8Array {
 	o.attachments = c.attachments;
 	o.footer = { links: c.footer.links, tags: c.footer.tags };
 	return utf8Encode(JSON.stringify(o, null, 2) + '\n');
+}
+
+/** The vault's config, or the defaults when it has none. Throws BAD_CONFIG as parseConfig does. */
+export async function readConfig(store: FileStore): Promise<{ config: VaultConfig; present: boolean }> {
+	if (!(await store.exists(CONFIG_PATH))) return { config: defaultConfig(), present: false };
+	return { config: parseConfig(await store.read(CONFIG_PATH)), present: true };
 }

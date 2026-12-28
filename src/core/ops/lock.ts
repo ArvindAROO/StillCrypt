@@ -1,0 +1,41 @@
+/**
+ * Lock (design §9, §11): encrypt every in-scope plaintext file, one transaction. Locked files are
+ * never re-encrypted (owner's decision) and files over MAX_ENCRYPT_BYTES stay as they are.
+ */
+import { decryptFile, encryptFile } from '../file-codec';
+import { buildFooter } from '../footer/footer';
+import { bytesEqual } from '../format/bytes';
+import { fingerprint, runTransaction, type Change } from '../txn/engine';
+import { openVault, type AskPassword } from './open-vault';
+import { configChange, configOutdated, withVault, type OpContext } from './prepare';
+
+export interface LockResult {
+	encrypted: number;
+	/** In-scope files left as plaintext because they are over 100 MiB. */
+	tooLarge: string[];
+}
+
+export async function lockVault(ctx: OpContext, ask: AskPassword): Promise<LockResult> {
+	return withVault(ctx, async ({ config, configStat, scan }) => {
+		const tooLarge = scan.tooLarge.map((f) => f.path);
+		if (scan.toEncrypt.length === 0 && config.kdf && config.check) return { encrypted: 0, tooLarge };
+
+		const v = await openVault(ctx.store, config, scan, ask);
+		const changes: Change[] = scan.toEncrypt.map((f) => ({
+			path: f.path,
+			expect: { size: f.size, mtimeMs: f.mtimeMs },
+			async produce(original) {
+				const footer = f.kind === 'markdown' ? buildFooter(original!, config.footer).footer : null;
+				return encryptFile(v.keys, v.kdf, f.path, original!, footer);
+			},
+			// Decrypting also recomputes the synthetic IV (ATM-2).
+			async verify(staged, beforeFp) {
+				const { plaintext } = await decryptFile(v.keys, f.path, staged);
+				if (!bytesEqual(await fingerprint(v.keys, plaintext), beforeFp!)) throw new Error('staged copy does not decrypt to the original');
+			},
+		}));
+		if (configOutdated(config, v.kdf, v.check)) changes.push(configChange(configStat, { ...config, kdf: v.kdf, check: v.check }));
+		await runTransaction(ctx.store, 'lock', v, changes, ctx);
+		return { encrypted: scan.toEncrypt.length, tooLarge };
+	});
+}

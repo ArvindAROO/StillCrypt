@@ -120,8 +120,15 @@ describe('sample vault generator', () => {
 		expect(readFileSync(join(a, 'Footer check/Project X (plain).md'), 'utf8')).toContain('note: "see [[Daily/2026-12-26]] here"');
 	});
 
-	it('pre-stages the M0 check 5 swap file in .stillcrypt/staging', () => {
-		expect(existsSync(join(a, '.stillcrypt/staging/0'))).toBe(true);
+	it('ships no .stillcrypt/ working folder: check 5 creates its swap file when run', () => {
+		expect(existsSync(join(a, '.stillcrypt'))).toBe(false);
 		expect(existsSync(join(a, 'M0 checks/Swap target.md'))).toBe(true);
+		expect(readFileSync(join(a, 'README.md'), 'utf8')).toContain('mkdir -p .stillcrypt/staging');
+	});
+
+	it('the repo does not track a .stillcrypt/ folder in the sample vault', () => {
+		const r = spawnSync('git', ['ls-files', 'sample-vault/.stillcrypt'], { encoding: 'utf8' });
+		expect(r.status).toBe(0);
+		expect(r.stdout).toBe('');
 	});
 });

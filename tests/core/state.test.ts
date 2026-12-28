@@ -14,6 +14,7 @@ const B: KdfParams = { salt: utf8Encode('stillcrypt-salt2'), iterations: 600_000
 let keysA: VaultKeys;
 let keysB: VaultKeys;
 const lockA = (path: string, text: string) => encryptFile(keysA, A, path, utf8Encode(text), null);
+const pk = ({ path, kind }: { path: string; kind: string }) => ({ path, kind });
 const config = (over: Partial<VaultConfig> = {}): VaultConfig => ({ ...defaultConfig(), ...over });
 
 beforeAll(async () => {
@@ -24,12 +25,27 @@ describe('scanVault', () => {
 	it('a vault of plaintext is unlocked and lists the notes to encrypt', async () => {
 		const r = await scanVault(memoryStore({ 'a.md': '# A', 'b/c.md': '# C', 'x.png': 'png' }), config());
 		expect(r.state).toBe('unlocked');
-		expect(r.toEncrypt).toEqual([
+		expect(r.toEncrypt.map(pk)).toEqual([
 			{ path: 'a.md', kind: 'markdown' },
 			{ path: 'b/c.md', kind: 'markdown' },
 		]);
-		expect(r.encrypted).toEqual([]);
+		expect(r.encrypted.map((e) => e.path)).toEqual([]);
 		expect(r.problems).toEqual([]);
+	});
+
+	it('keeps each entry\'s size and mtime for the transaction', async () => {
+		const store = memoryStore({ 'a.md': await lockA('a.md', '# A'), 'n.md': '# N' });
+		const walked: Record<string, { size: number; mtimeMs: number }> = {};
+		for await (const e of store.walk(() => false)) walked[e.path] = { size: e.size, mtimeMs: e.mtimeMs };
+		const r = await scanVault(store, config());
+		expect(r.toEncrypt[0]).toEqual({ path: 'n.md', kind: 'markdown', ...walked['n.md'] });
+		expect(r.encrypted[0]).toEqual({ path: 'a.md', ...walked['a.md'] });
+	});
+
+	it('the test store walks folder by folder, as the Node store does', async () => {
+		const paths: string[] = [];
+		for await (const e of memoryStore({ 'a-c.md': '', 'a/b.md': '' }).walk(() => false)) paths.push(e.path);
+		expect(paths).toEqual(['a/b.md', 'a-c.md']);
 	});
 
 	it('an empty vault is unlocked', async () => {
@@ -40,26 +56,26 @@ describe('scanVault', () => {
 		const store = memoryStore({ 'a.md': await lockA('a.md', '# A'), 'Public/p.md': '# P' });
 		const r = await scanVault(store, config({ scope: { mode: 'exclude', patterns: ['Public/**'] } }));
 		expect(r.state).toBe('locked');
-		expect(r.encrypted).toEqual(['a.md']);
+		expect(r.encrypted.map((e) => e.path)).toEqual(['a.md']);
 		expect(r.kdfGroups).toEqual([{ salt: toBase64(A.salt), iterations: 600_000, count: 1, example: 'a.md' }]);
 	});
 
 	it('is mixed with a locked file and an in-scope plaintext note', async () => {
 		const r = await scanVault(memoryStore({ 'a.md': await lockA('a.md', '# A'), 'new.md': '# New' }), config());
 		expect(r.state).toBe('mixed');
-		expect(r.toEncrypt).toEqual([{ path: 'new.md', kind: 'markdown' }]);
+		expect(r.toEncrypt.map(pk)).toEqual([{ path: 'new.md', kind: 'markdown' }]);
 	});
 
 	it('is recovering while a journal exists, and still reports everything else', async () => {
 		const r = await scanVault(memoryStore({ '.stillcrypt/journal.json': '{}', 'a.md': '# A' }), config());
 		expect(r.state).toBe('recovering');
-		expect(r.toEncrypt).toEqual([{ path: 'a.md', kind: 'markdown' }]);
+		expect(r.toEncrypt.map(pk)).toEqual([{ path: 'a.md', kind: 'markdown' }]);
 	});
 
 	it('lists locked files that the rules no longer cover', async () => {
 		const store = memoryStore({ 'Public/p.md': await lockA('Public/p.md', '# P') });
 		const r = await scanVault(store, config({ scope: { mode: 'exclude', patterns: ['Public/**'] } }));
-		expect(r.encrypted).toEqual(['Public/p.md']);
+		expect(r.encrypted.map((e) => e.path)).toEqual(['Public/p.md']);
 		expect(r.encryptedOutOfScope).toEqual(['Public/p.md']);
 		expect(r.state).toBe('locked');
 	});
@@ -89,8 +105,8 @@ describe('scanVault', () => {
 			{ kind: 'damaged-header', path: 'fake.md' },
 			{ kind: 'unsupported-version', path: 'future.md' },
 		]);
-		expect(r.encrypted).toEqual(['fake.md', 'future.md']);
-		expect(r.toEncrypt).toEqual([{ path: 'empty.md', kind: 'markdown' }]);
+		expect(r.encrypted.map((e) => e.path)).toEqual(['fake.md', 'future.md']);
+		expect(r.toEncrypt.map(pk)).toEqual([{ path: 'empty.md', kind: 'markdown' }]);
 		expect(r.state).toBe('mixed');
 	});
 
@@ -109,7 +125,7 @@ describe('scanVault', () => {
 			expect(MAX_ENCRYPT_BYTES).toBe(100 * 1024 * 1024);
 			const store = sized({ 'ok.md': '# ok', 'edge.md': '# edge', 'huge.md': '# huge' }, { 'edge.md': MAX_ENCRYPT_BYTES, 'huge.md': MAX_ENCRYPT_BYTES + 1 });
 			const r = await scanVault(store, config());
-			expect(r.toEncrypt).toEqual([
+			expect(r.toEncrypt.map(pk)).toEqual([
 				{ path: 'edge.md', kind: 'markdown' },
 				{ path: 'ok.md', kind: 'markdown' },
 			]);
@@ -137,7 +153,7 @@ describe('scanVault', () => {
 		it('an encrypted file over the limit is still an encrypted file', async () => {
 			const locked = await encryptFile(keysA, A, 'a.md', utf8Encode('# A'), null);
 			const r = await scanVault(sized({ 'a.md': locked }, { 'a.md': 2e8 }), config());
-			expect(r.encrypted).toEqual(['a.md']);
+			expect(r.encrypted.map((e) => e.path)).toEqual(['a.md']);
 			expect(r.tooLarge).toEqual([]);
 		});
 	});
@@ -148,7 +164,7 @@ describe('scanVault', () => {
 		store.readHead = (p, n) => (p === 'locked-out.md' ? Promise.reject(new Error('EACCES')) : readHead(p, n));
 		const r = await scanVault(store, config());
 		expect(r.problems).toEqual([{ kind: 'unreadable', path: 'locked-out.md' }]);
-		expect(r.toEncrypt).toEqual([{ path: 'a.md', kind: 'markdown' }]);
+		expect(r.toEncrypt.map(pk)).toEqual([{ path: 'a.md', kind: 'markdown' }]);
 	});
 
 	it('skips a file that disappears during the scan', async () => {
@@ -159,7 +175,7 @@ describe('scanVault', () => {
 		store.exists = (p) => (p === 'gone.md' ? Promise.resolve(false) : exists(p));
 		const r = await scanVault(store, config());
 		expect(r.problems).toEqual([]);
-		expect(r.toEncrypt).toEqual([{ path: 'a.md', kind: 'markdown' }]);
+		expect(r.toEncrypt.map(pk)).toEqual([{ path: 'a.md', kind: 'markdown' }]);
 	});
 
 	it('reports folders the walk could not list', async () => {
