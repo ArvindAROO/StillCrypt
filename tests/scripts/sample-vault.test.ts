@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, relative } from 'node:path';
+import { join, relative, sep } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { deriveVaultKeys } from '../../src/core/crypto/keys';
 import { decryptFile, readKdfParams } from '../../src/core/file-codec';
@@ -15,8 +15,12 @@ let a: string;
 let b: string;
 
 function generate(out: string) {
-	// npm is npm.cmd on Windows, which Node only runs through a shell.
-	const r = spawnSync('npm', ['run', '--silent', 'sample-vault', '--', out], { encoding: 'utf8', shell: process.platform === 'win32' });
+	// npm is npm.cmd on Windows, which Node only runs through a shell, and a shell takes one command string
+	// (passing arguments alongside shell: true is deprecated, DEP0190).
+	const r =
+		process.platform === 'win32'
+			? spawnSync(`npm run --silent sample-vault -- "${out}"`, { encoding: 'utf8', shell: true })
+			: spawnSync('npm', ['run', '--silent', 'sample-vault', '--', out], { encoding: 'utf8' });
 	expect(r.status, r.stderr + r.stdout).toBe(0);
 }
 
@@ -26,7 +30,7 @@ function files(dir: string): string[] {
 		for (const name of readdirSync(d)) {
 			const p = join(d, name);
 			if (statSync(p).isDirectory()) walk(p);
-			else out.push(relative(dir, p));
+			else out.push(relative(dir, p).split(sep).join('/')); // vault paths are POSIX, also on Windows
 		}
 	};
 	walk(dir);

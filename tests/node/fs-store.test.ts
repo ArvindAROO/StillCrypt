@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { nodeFileStore } from '../../src/node/fs-store';
-import { canSymlink, permissionsEnforced } from '../helpers/platform';
+import { canSymlink, isWindows, permissionsEnforced } from '../helpers/platform';
 
 let root: string;
 const put = (rel: string, data: string | Uint8Array) => {
@@ -61,10 +61,11 @@ describe('nodeFileStore', () => {
 		put('outside/secret.md', 's');
 		symlinkSync(join(root, 'real/a.md'), join(root, 'link.md'));
 		symlinkSync(join(root, 'outside'), join(root, 'dirlink'));
-		const fifo = spawnSync('mkfifo', [join(root, 'pipe.md')]);
+		// Git for Windows' mkfifo only fakes a pipe as a regular file (pipe.md.lnk), so make one only where pipes exist.
+		const fifo = isWindows ? null : spawnSync('mkfifo', [join(root, 'pipe.md')]);
 		const entries = await walk((d) => d === 'outside');
 		expect(entries.map((e) => e.path)).toEqual(['real/a.md']);
-		if (fifo.status === 0) expect(entries.some((e) => e.path === 'pipe.md')).toBe(false);
+		if (fifo?.status === 0) expect(entries.some((e) => e.path === 'pipe.md')).toBe(false);
 	});
 
 	it('reads heads, whole files and existence', async () => {
