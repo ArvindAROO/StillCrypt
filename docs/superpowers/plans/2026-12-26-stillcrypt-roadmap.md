@@ -32,3 +32,10 @@ Copy these by hand into a throwaway vault and record pass or fail with a note:
 1. **Modified times after lock and unlock** (raised in the M3b review, 2026-12-28; the owner's decision is pending). Each swap renames a newly written file over the note, so every locked or unlocked note gets a new modified time (and on macOS a new created time). As a result, Obsidian's "sort by modified" and Dataview's `file.mtime` and `file.ctime` change on every cycle.
    - Verify how Obsidian reacts if StillCrypt restores the original modified time on the staged file before the rename. Does it still notice the swap and re-read the note, re-index links and refresh an open tab, or does an unchanged mtime make it skip the change?
    - Only then decide whether to restore modified times. Created time can't be restored from Node on macOS either way.
+
+## M4 changes to M3 behaviour (owner's decisions, 2026-12-28)
+
+1. **Lock with a new password while fully unlocked** (design sections 6 and 13). M3b's `openVault` refuses a password that doesn't match `check`; M4 lets lock go ahead with it after the panel's confirm-and-warn step, with a new salt and `check`. Locked or mixed vaults still refuse it as wrong. The CLI needs `--new-password`.
+2. **Missing `stillcrypt.json`** (design sections 9 and 13): warn before locking with the defaults, and remember per vault in plugin data that the file existed, with its salt.
+3. **Change password only once the vault has a password**: hidden in the panel otherwise. The CLI already does this: `stillcrypt passwd` says "this vault has no password yet; lock it to set one".
+4. **Progress by bytes** (design section 13): the engine's `onProgress` also reports bytes done and total, so the panel can weight its bar by size plus a per-file cost.

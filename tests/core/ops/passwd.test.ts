@@ -45,8 +45,17 @@ describe('changePassword', () => {
 		const after = snapshot(store);
 		for (const p of Object.keys(before)) if (p !== CONFIG_PATH) expect(after[p]).toEqual(before[p]);
 		expect(after[CONFIG_PATH]).not.toEqual(before[CONFIG_PATH]);
-		await expect(lockVault(ctx(store), ask(PASSWORD))).rejects.toMatchObject({ code: 'WRONG_PASSWORD' });
+		await expect(lockVault(ctx(store), ask(PASSWORD))).rejects.toMatchObject({ code: 'NOT_CURRENT_PASSWORD' });
 		await lockVault(ctx(store), ask(OTHER));
+	});
+
+	it('while unlocked, a wrong current password is wrong, never a new password', async () => {
+		const store = memoryStore(notes);
+		await lockVault(ctx(store), ask(PASSWORD));
+		await unlockVault(ctx(store), ask(PASSWORD));
+		const before = snapshot(store);
+		await expect(changePassword(ctx(store), pw(OTHER), pw('yet another password'))).rejects.toMatchObject({ code: 'WRONG_PASSWORD' });
+		expect(snapshot(store)).toEqual(before);
 	});
 
 	it('refuses the wrong current password and a short new one', async () => {

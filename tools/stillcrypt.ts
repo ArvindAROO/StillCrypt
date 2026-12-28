@@ -2,7 +2,7 @@
  * stillcrypt: work with a StillCrypt vault from the command line.
  *
  *   stillcrypt status  [<vault>] [--list]
- *   stillcrypt lock    [<vault>] [--password-stdin]
+ *   stillcrypt lock    [<vault>] [--password-stdin] [--new-password]
  *   stillcrypt unlock  [<vault>] [--password-stdin]
  *   stillcrypt passwd  [<vault>] [--password-stdin]   (stdin: the current password, then the new one, one per line)
  *   stillcrypt recover [<vault>] [--password-stdin] [--skip-conflicts]
@@ -11,18 +11,22 @@
  * lock would encrypt, and any problems. lock, unlock and passwd first finish or undo any
  * operation a crash left behind (design section 11), then run as one transaction.
  *
+ * lock --new-password: while nothing is encrypted, lock with a password that isn't the vault's current
+ * one, under a new salt (design section 6). Typed, it is asked for twice; with --password-stdin the flag
+ * itself is the confirmation, as at first setup. A locked or mixed vault still refuses it as wrong.
+ *
  * Exit codes: 0 ok; 1 usage or bad stillcrypt.json; 2 wrong or weak password, or the two entries
  * differ; 3 the vault has problems (unreadable or damaged files, mixed salts, read-only files, an
  * unsafe .stillcrypt); 4 busy, changed during the operation, or recovery needed or in conflict.
  * Output never contains file contents, only paths and counts.
  */
-import { statSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { existsSync, statSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { CONFIG_PATH, readConfig } from '../src/core/config/config';
 import { StillCryptError, type StillCryptErrorCode } from '../src/core/errors';
 import { lockVault } from '../src/core/ops/lock';
-import type { AskPassword } from '../src/core/ops/open-vault';
+import type { AskPassword, ConfirmNewPassword } from '../src/core/ops/open-vault';
 import { changePassword } from '../src/core/ops/passwd';
 import type { OpContext } from '../src/core/ops/prepare';
 import { unlockVault } from '../src/core/ops/unlock';
@@ -33,7 +37,7 @@ import { nodeHost } from '../src/node/host';
 
 const usage = [
 	'usage: stillcrypt status  [<vault>] [--list]',
-	'       stillcrypt lock    [<vault>] [--password-stdin]',
+	'       stillcrypt lock    [<vault>] [--password-stdin] [--new-password]',
 	'       stillcrypt unlock  [<vault>] [--password-stdin]',
 	'       stillcrypt passwd  [<vault>] [--password-stdin]',
 	'       stillcrypt recover [<vault>] [--password-stdin] [--skip-conflicts]',
@@ -51,6 +55,7 @@ class CliExit extends Error {
 const EXIT: Partial<Record<StillCryptErrorCode, number>> = {
 	BAD_CONFIG: 1,
 	WRONG_PASSWORD: 2,
+	NOT_CURRENT_PASSWORD: 2,
 	WEAK_PASSWORD: 2,
 	NO_PASSWORD_SET: 2,
 	VAULT_PROBLEMS: 3,
@@ -143,7 +148,7 @@ async function status(vault: string, list: boolean): Promise<number> {
 	return scan.problems.length > 0 ? 3 : 0;
 }
 
-async function operate(command: 'lock' | 'unlock' | 'passwd', vault: string, fromStdin: boolean): Promise<number> {
+async function operate(command: 'lock' | 'unlock' | 'passwd', vault: string, fromStdin: boolean, newPassword: boolean): Promise<number> {
 	const ctx: OpContext = { store: nodeFileStore(vault), host: nodeHost() };
 	const out: string[] = [];
 	try {
@@ -164,8 +169,37 @@ async function operate(command: 'lock' | 'unlock' | 'passwd', vault: string, fro
 	const ask: AskPassword = (setup) => passwords(setup ? 'New StillCrypt password' : 'StillCrypt password', setup);
 
 	if (command === 'lock') {
-		const r = await lockVault(ctx, ask);
+		if (!existsSync(join(vault, CONFIG_PATH))) {
+			process.stderr.write(`No ${CONFIG_PATH}: this lock uses the default settings (encrypt every note, links on, tags and attachments off).\n`);
+		}
+		// Only with --new-password. Typed, the password is asked for again, so one typo can't become the new password.
+		const confirmNewPassword: ConfirmNewPassword | undefined = newPassword
+			? async (password) => {
+					if (fromStdin) return true;
+					process.stderr.write("That isn't the vault's current password. Locking with it sets a new password and encrypts every file under it.\n");
+					if ((await passwords('New StillCrypt password again', false)) !== password) throw new CliExit(2, 'the two passwords differ');
+					return true;
+				}
+			: undefined;
+		let r;
+		try {
+			r = await lockVault(ctx, ask, { confirmNewPassword });
+		} catch (e) {
+			if (e instanceof StillCryptError && e.code === 'NOT_CURRENT_PASSWORD') {
+				throw new CliExit(
+					2,
+					"That isn't the vault's current password. To lock with it as a new password instead, run again with " +
+						'--new-password: every file is then encrypted under it, and other devices will need it.',
+				);
+			}
+			if (e instanceof StillCryptError && e.code === 'WRONG_PASSWORD' && newPassword) {
+				throw new CliExit(2, `${e.message}\nA new password can only be set at lock while nothing is encrypted; use "stillcrypt passwd" to change it.`);
+			}
+			throw e;
+		}
 		out.push(`Locked ${files(r.encrypted)}.`);
+		if (r.newPassword) out.push('New password set: every file is encrypted under it, and other devices need it after they pull.');
+		else if (newPassword && r.encrypted === 0) out.push('Nothing to encrypt, so the password was not changed (use stillcrypt passwd).');
 		if (r.tooLarge.length > 0) {
 			out.push(`Too large to encrypt, left as plaintext (over 100 MiB): ${files(r.tooLarge.length)}`);
 			for (const p of r.tooLarge) out.push(`too-big  ${p}`);
@@ -202,7 +236,12 @@ async function main(argv: string[]): Promise<number> {
 		parsed = parseArgs({
 			args: argv,
 			allowPositionals: true,
-			options: { list: { type: 'boolean' }, 'password-stdin': { type: 'boolean' }, 'skip-conflicts': { type: 'boolean' } },
+			options: {
+				list: { type: 'boolean' },
+				'password-stdin': { type: 'boolean' },
+				'skip-conflicts': { type: 'boolean' },
+				'new-password': { type: 'boolean' },
+			},
 		});
 	} catch (e) {
 		throw new CliExit(1, `${(e as Error).message}\n${usage}`);
@@ -217,13 +256,14 @@ async function main(argv: string[]): Promise<number> {
 	if (v.list) onlyFor(command === 'status', '--list');
 	if (fromStdin) onlyFor(command !== 'status', '--password-stdin');
 	if (v['skip-conflicts']) onlyFor(command === 'recover', '--skip-conflicts');
+	if (v['new-password']) onlyFor(command === 'lock', '--new-password');
 	switch (command) {
 		case 'status':
 			return status(vaultDir(vaultArg), v.list ?? false);
 		case 'lock':
 		case 'unlock':
 		case 'passwd':
-			return operate(command, vaultDir(vaultArg), fromStdin);
+			return operate(command, vaultDir(vaultArg), fromStdin, v['new-password'] ?? false);
 		case 'recover':
 			return recover(vaultDir(vaultArg), fromStdin, v['skip-conflicts'] ?? false);
 		default:

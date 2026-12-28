@@ -162,7 +162,7 @@ node dist/tools/stillcrypt.mjs passwd  path/to/vault   # change the password
 node dist/tools/stillcrypt.mjs recover path/to/vault   # finish or undo an operation a crash interrupted
 ```
 
-Each is all-or-nothing, and each first finishes or undoes anything a crash left behind. `--password-stdin` reads the password from standard input instead (for `passwd`, the current one and then the new one, one per line). Every operation adds `.stillcrypt/` to the vault's `.gitignore`, because its working folder briefly holds plaintext during an unlock. Exit codes: 0 done, 1 usage or bad config, 2 wrong or too-short password, 3 the vault has problems or read-only files, 4 another operation is running, a file changed mid-way, or recovery needs you.
+Each is all-or-nothing, and each first finishes or undoes anything a crash left behind. `--password-stdin` reads the password from standard input instead (for `passwd`, the current one and then the new one, one per line). While nothing is encrypted, `lock --new-password` locks with a password that isn't the vault's current one: it asks for it twice and encrypts every file under it with a new salt, so other devices need the new password. Without the flag, a different password is refused; on a locked vault, use `passwd`. Every operation adds `.stillcrypt/` to the vault's `.gitignore`, because its working folder briefly holds plaintext during an unlock. Exit codes: 0 done, 1 usage or bad config, 2 wrong or too-short password, 3 the vault has problems or read-only files, 4 another operation is running, a file changed mid-way, or recovery needs you.
 
 ## Try it: the sample vault
 

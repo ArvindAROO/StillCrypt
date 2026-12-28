@@ -129,6 +129,7 @@ Packaging follows the official sample plugin: `manifest.json` with `isDesktopOnl
 - **Decrypt**: plain AES-GCM with the stored IV. StillCrypt and the reference decryptor then recompute the IV and reject on mismatch. Third-party code may skip that check.
 - **Not bound into the encryption**: the file path. Renamed or moved locked files must still decrypt. Swapping two locked files' contents goes undetected; that's accepted.
 - **Password check** (ENC-6): if any encrypted file exists, try to decrypt one before changing anything. Otherwise compare against `check` in `stillcrypt.json`: `HMAC-SHA256(K_check, "stillcrypt-check")`, base64. This is no more of a guessing oracle than any ciphertext's GCM tag. If neither exists, this is first setup, and the confirm field is required.
+- **Locking with a new password** (owner's decision, 2026-12-28; for M4): while the vault is **fully unlocked**, a password that doesn't match `check` is not refused. Nothing on disk is encrypted, so the old password protects nothing, and lock can start over under the new one: a new salt and key, every file encrypted under them, and a new `check`. The panel asks for the new password a second time and warns first (section 13). While **locked or mixed**, a password that fails is still refused as wrong: the locked files open only with the old password, and two passwords in one vault are refused everywhere. Changing it there is Change password's job. This replaces M3b's refusal of a mismatched `check` while unlocked. The CLI needs an explicit `--new-password` flag for it and refuses without one *(designer's call)*.
 - **Keys in memory**: kept only while "Remember until Obsidian closes" is on; otherwise discarded after each operation. Never logged, never in plugin settings (ENC-8).
 
 ## 7. File format
@@ -218,6 +219,10 @@ followed, only if a footer applies, by:
 - **Files over 100 MiB are never encrypted** (owner's decision, 2026-12-28). Lock leaves an in-scope plaintext file larger than 100 MiB (`MAX_ENCRYPT_BYTES`, 104,857,600 bytes) exactly as it is, and the scan lists it as too large; it is not a problem and does not block lock, and it doesn't stop the vault counting as Locked. Why: each file is encrypted whole in memory (about 5x its size at peak), Node can't read a file over 2 GiB in one piece, and GitHub rejects single files over 100 MiB anyway. Already-encrypted files of any size still decrypt. Supporting larger files would need a chunked format version.
 - **Rules are permanent** (owner's decision). Lock encrypts every in-scope plaintext file. Unlock decrypts every encrypted file whatever the rules say. A locked file that has fallen out of scope stays locked until the next unlock *(designer's call)*.
 - **Losing `stillcrypt.json` costs no data.** While locked, the salt and iterations are recovered from file headers. While fully unlocked, a new salt is created at the next lock, so every file changes once (a one-off churn). It is also in Git history.
+- **But it does cost the settings** (owner's decision, 2026-12-28; for M4). Without the file, the scope rules, attachments and footer options fall back to the defaults, so a lock could encrypt notes that were excluded, or leave attachments in plaintext. So lock never falls back silently:
+  - When `stillcrypt.json` is missing, the panel warns before locking that the defaults and a new password will be used, and names the defaults.
+  - The plugin remembers, in its own data, that this vault had a `stillcrypt.json` and its salt. If the file later disappears, the warning says it was deleted, not that the vault is new. This memory is only for the warning and never changes file bytes (CFG-1). The salt isn't secret, so it doesn't matter if the plugin data is synced.
+  - In M5, when Git history has the file, the panel offers to restore it.
 - **The headers are the truth.** If encrypted files disagree on the salt with each other or with the config, operations refuse and fsck reports it. This catches running setup twice on a fresh clone. Setup on a vault that already has locked files reads their salt and asks for the existing password.
 - **Device-only settings** (Obsidian plugin data): "Remember until Obsidian closes" and "Lock after idle time".
 
@@ -263,7 +268,8 @@ All operations go through one transaction engine in `core/txn`, with working fil
 - The journal records the kdf and check of the key its fingerprints use, so recovery can verify a password against it. A conflict found by recovery can be skipped explicitly (`stillcrypt recover --skip-conflicts`), leaving those originals as they are.
 
 **Password change**:
-- While unlocked: update only `kdf` and `check` in `stillcrypt.json`.
+- Only once the vault has a password: there are locked files, or `check` exists. On a new vault there is nothing to change; the panel hides it and `stillcrypt passwd` says so.
+- While unlocked: update only `kdf` and `check` in `stillcrypt.json`. Locking with a new password does the same in one step (section 6), without asking for the old one.
 - While locked or mixed: one transaction re-encrypts every locked file under the new salt and key, so every file changes once. Each footer is kept exactly as it is on disk, so renames made while locked still carry back on unlock. Plaintext files stay plaintext.
 
 ## 12. Git integration
@@ -301,8 +307,8 @@ The side panel is an `ItemView` in the right sidebar. Changes from the requireme
 | Control | Behaviour |
 |---|---|
 | Status | Locked / Unlocked / Mixed / Recovering, with file counts |
-| Password | Cleared after every use; Enter runs the main button |
-| Confirm password | Shown at first setup and password change; 12 characters minimum |
+| Password | Cleared after every use; Enter runs the main button. **While fully unlocked, a line above it says: "Enter the vault's password to lock, or a new password to lock with that one instead. A new password encrypts every file again."** |
+| Confirm password | Shown at first setup, at password change, **and when a lock password doesn't match the vault's current one**; 12 characters minimum |
 | Lock / Unlock | Main button; disabled during an operation or recovery |
 | Keep backlinks working | On by default; vault setting |
 | Keep tags working | Off by default; vault setting |
@@ -312,9 +318,23 @@ The side panel is an `ItemView` in the right sidebar. Changes from the requireme
 | Lock after idle time | Off by default; minutes with no keyboard or mouse input in Obsidian; needs "Remember" |
 | **Commit / Commit and push / Pull** | **Section 12; Pull only while Locked** |
 | Check vault | Runs fsck and lists the results |
-| Change password | **Warns that a locked vault will be fully re-encrypted once** |
+| Change password | **Warns that a locked vault will be fully re-encrypted once. Hidden until the vault has a password** |
 | Export recovery key *(should)* | **Shows the derived root key (base32, grouped) after the password and a warning** |
 | **Use recovery key *(should)*** | **Unlocks with the root key; can then set a new password** |
+
+**Notices** (owner's decision, 2026-12-28; for M4): warnings and reminders are cards with an icon, a title and a close button, not plain callouts. A closed card stays closed until the vault's state changes or Obsidian restarts, so "the vault is unlocked" comes back the next time it's unlocked. Cards that need action (recovery in progress, a recovery conflict, the new-password warning) can't be closed.
+
+**Vault settings only while unlocked** (owner's decision, 2026-12-28; for M4): the "This vault" settings are editable only at first setup or while fully unlocked. While locked or mixed they're read-only, with a note to unlock first: locked files keep the settings they were locked with, so a change would only take effect at a lock after an unlock anyway. A `stillcrypt.json` edited by hand or pulled from another device still applies at the next lock.
+
+**Progress** *(designer's call, for M4)*: the bar is weighted by bytes plus a fixed cost per file (about 256 KiB's worth, for opening, syncing and renaming it), summed over the stage, check and swap phases. By file count alone, one 95 MB file among a thousand small notes would sit at 99% for most of the run; by bytes alone, the thousand notes would race through 1% while still taking seconds. Next to the bar: the phase, "file N of M", and the current file's name, with its size when it's large. The engine's `onProgress` reports file counts only today; M4 adds the bytes.
+
+**A new password at lock** (owner's decision, 2026-12-28; for M4): while fully unlocked, if the password typed doesn't match the vault's current one, lock doesn't start. The panel shows the confirm field and this warning, so one typo can't become the new password:
+
+> **This isn't the vault's current password.** Locking with it sets a new password: every file is encrypted under it, so your next commit changes all of them, and other devices will need the new password. Type it again to confirm.
+
+While locked or mixed, the same mismatch is just "Wrong password. Nothing was changed."
+
+**Missing `stillcrypt.json`** (owner's decision, 2026-12-28; for M4): the panel warns before locking, for example: "stillcrypt.json is missing, so this lock uses the default settings (encrypt every note, links on, tags and attachments off) and a new password. If it was deleted by mistake, put it back before locking." When the plugin remembers the vault had one (section 9), the first sentence says it was deleted.
 
 **Too-large files** (owner's decision, 2026-12-28; for M4): when the scan finds in-scope files over 100 MiB, the panel shows a warning that some files in the vault can't be encrypted and will stay as plaintext, with the list, so the owner can exclude or move them.
 
@@ -398,7 +418,7 @@ Pass. The locked copies of Home and Project X keep the same outgoing note links 
 | ID | Change |
 |---|---|
 | ENC-5 | Settings are recorded in every file header (KDF and suite) and in `stillcrypt.json` |
-| ENC-6 | Checked against an existing encrypted file, or the `check` value |
+| ENC-6 | Checked against an existing encrypted file, or the `check` value. While fully unlocked, a new password is accepted after confirming it |
 | ENC-7 | **Rewritten**: a password change re-encrypts every locked file once; while unlocked it only updates the config |
 | ENC-9 | The recovery key is the derived root key; still a "should" |
 | ENC-10 | **Removed** (there is no key file). Replaced by: every locked file must be decryptable from itself plus the password |

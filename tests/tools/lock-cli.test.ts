@@ -146,6 +146,76 @@ describe('stillcrypt lock and unlock', () => {
 		expect(r.stdout).toContain('Nothing to recover.');
 	});
 
+	describe('a new password at lock (design section 6)', () => {
+		/** A vault locked and unlocked with PASSWORD through the CLI. */
+		const lockedThenUnlocked = () => {
+			const dir = vault(notes);
+			expect(run(['lock', dir, '--password-stdin'], `${PASSWORD}\n`).status).toBe(0);
+			expect(run(['unlock', dir, '--password-stdin'], `${PASSWORD}\n`).status).toBe(0);
+			return dir;
+		};
+		const everything = (dir: string) => Object.fromEntries(list(dir).map((rel) => [rel, readFileSync(join(dir, rel), 'utf8')]));
+
+		it('another password without --new-password exits 2, says how, and changes nothing', () => {
+			const dir = lockedThenUnlocked();
+			const before = everything(dir);
+			const r = run(['lock', dir, '--password-stdin'], `${OTHER}\n`);
+			expect(r.status).toBe(2);
+			expect(r.stderr).toContain("isn't the vault's current password");
+			expect(r.stderr).toContain('--new-password');
+			expect(everything(dir)).toEqual(before);
+		});
+
+		it('--new-password locks under the new password', () => {
+			const dir = lockedThenUnlocked();
+			const r = run(['lock', dir, '--new-password', '--password-stdin'], `${OTHER}\n`);
+			expect(r.status, r.stderr).toBe(0);
+			expect(r.stdout).toContain('Locked 2 files.');
+			expect(r.stdout).toContain('New password set');
+			expect(run(['unlock', dir, '--password-stdin'], `${PASSWORD}\n`).status).toBe(2);
+			const u = run(['unlock', dir, '--password-stdin'], `${OTHER}\n`);
+			expect(u.status, u.stderr).toBe(0);
+			expect(readFileSync(join(dir, 'a.md'), 'utf8')).toBe(notes['a.md']);
+		});
+
+		it('--new-password on a locked vault with a wrong password exits 2 and points to passwd', () => {
+			const dir = vault(notes);
+			expect(run(['lock', dir, '--password-stdin'], `${PASSWORD}\n`).status).toBe(0);
+			writeFileSync(join(dir, 'c.md'), '# C\n');
+			const r = run(['lock', dir, '--new-password', '--password-stdin'], `${OTHER}\n`);
+			expect(r.status).toBe(2);
+			expect(r.stderr).toContain('wrong password');
+			expect(r.stderr).toContain('stillcrypt passwd');
+			expect(readFileSync(join(dir, 'c.md'), 'utf8')).toBe('# C\n');
+		});
+
+		it('--new-password with nothing to encrypt says the password was not changed (Review Focus 3)', () => {
+			const dir = lockedThenUnlocked();
+			rmSync(join(dir, 'a.md'));
+			rmSync(join(dir, 'n'), { recursive: true });
+			const config = readFileSync(join(dir, 'stillcrypt.json'), 'utf8');
+			const r = run(['lock', dir, '--new-password', '--password-stdin'], `${OTHER}\n`);
+			expect(r.status, r.stderr).toBe(0);
+			expect(r.stdout).toContain('password was not changed');
+			expect(readFileSync(join(dir, 'stillcrypt.json'), 'utf8')).toBe(config);
+		});
+
+		it('--new-password is only for lock', () => {
+			const r = run(['unlock', vault(notes), '--new-password']);
+			expect(r.status).toBe(1);
+			expect(r.stderr).toContain('--new-password');
+		});
+
+		it('first lock without stillcrypt.json says the default settings are used', () => {
+			const r = run(['lock', vault(notes), '--password-stdin'], `${PASSWORD}\n`);
+			expect(r.status, r.stderr).toBe(0);
+			expect(r.stderr).toContain('No stillcrypt.json');
+			expect(r.stderr).toContain('default settings');
+			const again = run(['lock', vault({ ...notes, 'stillcrypt.json': '{"version":1}' }), '--password-stdin'], `${PASSWORD}\n`);
+			expect(again.stderr).not.toContain('No stillcrypt.json');
+		});
+	});
+
 	it('rejects unknown commands with usage', () => {
 		const r = run(['frobnicate']);
 		expect(r.status).toBe(1);

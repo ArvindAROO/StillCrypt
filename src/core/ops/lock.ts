@@ -6,21 +6,28 @@ import { decryptFile, encryptFile } from '../file-codec';
 import { buildFooter } from '../footer/footer';
 import { bytesEqual } from '../format/bytes';
 import { fingerprint, runTransaction, type Change } from '../txn/engine';
-import { openVault, type AskPassword } from './open-vault';
+import { declineNewPassword, openVault, type AskPassword, type ConfirmNewPassword } from './open-vault';
 import { configChange, configOutdated, withVault, type OpContext } from './prepare';
 
 export interface LockResult {
 	encrypted: number;
 	/** In-scope files left as plaintext because they are over 100 MiB. */
 	tooLarge: string[];
+	/** True when the vault was locked under a confirmed new password (design section 6). */
+	newPassword: boolean;
 }
 
-export async function lockVault(ctx: OpContext, ask: AskPassword): Promise<LockResult> {
+export interface LockOptions {
+	/** Lets a fully unlocked vault lock under a password that isn't its current one; see ConfirmNewPassword. */
+	confirmNewPassword?: ConfirmNewPassword;
+}
+
+export async function lockVault(ctx: OpContext, ask: AskPassword, options: LockOptions = {}): Promise<LockResult> {
 	return withVault(ctx, async ({ config, configStat, scan }) => {
 		const tooLarge = scan.tooLarge.map((f) => f.path);
-		if (scan.toEncrypt.length === 0 && config.kdf && config.check) return { encrypted: 0, tooLarge };
+		if (scan.toEncrypt.length === 0 && config.kdf && config.check) return { encrypted: 0, tooLarge, newPassword: false };
 
-		const v = await openVault(ctx.store, config, scan, ask);
+		const v = await openVault(ctx.store, config, scan, ask, options.confirmNewPassword ?? declineNewPassword);
 		const changes: Change[] = scan.toEncrypt.map((f) => ({
 			path: f.path,
 			expect: { size: f.size, mtimeMs: f.mtimeMs },
@@ -36,6 +43,6 @@ export async function lockVault(ctx: OpContext, ask: AskPassword): Promise<LockR
 		}));
 		if (configOutdated(config, v.kdf, v.check)) changes.push(configChange(configStat, { ...config, kdf: v.kdf, check: v.check }));
 		await runTransaction(ctx.store, 'lock', v, changes, ctx);
-		return { encrypted: scan.toEncrypt.length, tooLarge };
+		return { encrypted: scan.toEncrypt.length, tooLarge, newPassword: v.newPassword };
 	});
 }

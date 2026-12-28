@@ -10,6 +10,7 @@ export type StillCryptErrorCode =
 	| 'BAD_CONFIG'
 	| 'BAD_JOURNAL'
 	| 'WRONG_PASSWORD'
+	| 'NOT_CURRENT_PASSWORD'
 	| 'WEAK_PASSWORD'
 	| 'NO_PASSWORD_SET'
 	| 'VAULT_PROBLEMS'
