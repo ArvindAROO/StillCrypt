@@ -25,6 +25,18 @@ export type ConfirmNewPassword = (password: string) => Promise<boolean>;
 /** Lock's default: a password that isn't the current one is refused as NOT_CURRENT_PASSWORD. */
 export const declineNewPassword: ConfirmNewPassword = () => Promise.resolve(false);
 
+/**
+ * Keys already derived for one kdf, held by the panel while "Remember until Obsidian closes" is on (design
+ * section 13, M4b decisions). Never the password. openVault checks them exactly as it would a password.
+ */
+export interface HeldKey {
+	readonly kdf: KdfParams;
+	readonly keys: VaultKeys;
+	readonly check: Uint8Array;
+}
+
+const sameKdf = (a: KdfParams, b: KdfParams): boolean => a.iterations === b.iterations && bytesEqual(a.salt, b.salt);
+
 export interface OpenedVault {
 	keys: VaultKeys;
 	kdf: KdfParams;
@@ -55,10 +67,15 @@ export async function openVault(
 	scan: ScanResult,
 	ask: AskPassword,
 	confirmNewPassword?: ConfirmNewPassword,
+	held?: HeldKey | null,
 ): Promise<OpenedVault> {
 	const group = scan.kdfGroups[0];
 	const setup = needsSetup(config, scan);
 	const kdf: KdfParams = group ? { salt: fromBase64Strict(group.salt), iterations: group.iterations } : (config.kdf ?? newKdfParams());
+	// A held key is tried as a password would be; anything that doesn't fit falls through to asking.
+	if (held && !setup && sameKdf(held.kdf, kdf) && (await opens(store, config, scan, held.keys, held.check))) {
+		return { keys: held.keys, kdf, check: held.check, setup: false, newPassword: false };
+	}
 	const password = await ask(setup);
 	if (setup) assertStrongPassword(password);
 	const keys = await deriveVaultKeys(password, kdf);
@@ -96,4 +113,18 @@ export async function openVault(
 		return { keys: newKeys, kdf: newKdf, check: await computeCheck(newKeys), setup: false, newPassword: true };
 	}
 	return { keys, kdf, check, setup, newPassword: false };
+}
+
+/** True when these keys open the vault: a locked file decrypts (up to PASSWORD_PROBES tried), or, with none, the check matches. */
+async function opens(store: FileStore, config: VaultConfig, scan: ScanResult, keys: VaultKeys, check: Uint8Array): Promise<boolean> {
+	if (scan.encrypted.length === 0) return config.check !== null && bytesEqual(config.check, check);
+	for (const f of scan.encrypted.slice(0, PASSWORD_PROBES)) {
+		try {
+			await decryptFile(keys, f.path, await store.read(f.path));
+			return true;
+		} catch (e) {
+			if (!(e instanceof StillCryptError)) throw e;
+		}
+	}
+	return false;
 }

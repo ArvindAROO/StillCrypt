@@ -164,6 +164,104 @@
 	margin-top: var(--size-4-3);
 }
 
+/* The password is remembered (design section 13, M4b decisions). */
+.stillcrypt-remembered {
+	display: flex;
+	justify-content: space-between;
+	gap: var(--size-4-2);
+	margin-top: var(--size-4-3);
+	color: var(--text-muted);
+	font-size: var(--font-ui-small);
+}
+
+.stillcrypt-forget {
+	padding: 0;
+	height: auto;
+	border: 0;
+	background: none;
+	box-shadow: none;
+	color: var(--text-accent);
+	font-size: var(--font-ui-smaller);
+	text-decoration: underline;
+	cursor: pointer;
+}
+
+/* This vault, This device and Change password. */
+.stillcrypt-section {
+	border-top: 1px solid var(--background-modifier-border);
+	margin-top: var(--size-4-4);
+	padding-top: var(--size-4-2);
+}
+
+.stillcrypt-section summary {
+	cursor: pointer;
+	font-weight: var(--font-semibold);
+	padding: var(--size-4-1) 0;
+}
+
+.stillcrypt-sub {
+	margin-left: var(--size-4-1);
+	color: var(--text-faint);
+	font-size: var(--font-ui-smaller);
+	font-weight: var(--font-normal);
+}
+
+.stillcrypt-section fieldset {
+	border: 0;
+	margin: 0;
+	padding: 0;
+	min-width: 0;
+}
+
+.stillcrypt-section fieldset:disabled {
+	opacity: 0.5;
+}
+
+.stillcrypt-row {
+	display: flex;
+	justify-content: space-between;
+	align-items: flex-start;
+	gap: var(--size-4-3);
+	padding: var(--size-4-2) 0;
+	cursor: pointer;
+}
+
+.stillcrypt-row input[type='checkbox'] {
+	flex: none;
+	margin-top: var(--size-2-1);
+}
+
+.stillcrypt-mode,
+.stillcrypt-patterns {
+	width: 100%;
+}
+
+.stillcrypt-patterns {
+	min-height: 64px;
+	resize: vertical;
+	font-family: var(--font-monospace);
+	font-size: var(--font-ui-smaller);
+}
+
+.stillcrypt-inline {
+	display: flex;
+	align-items: center;
+	gap: var(--size-4-2);
+}
+
+.stillcrypt-idle-minutes {
+	width: 70px;
+}
+
+.stillcrypt-hint.stillcrypt-bad {
+	color: var(--text-error);
+}
+
+.stillcrypt-cp-go {
+	width: 100%;
+	margin-top: var(--size-4-3);
+}
+
 .stillcrypt-hidden {
 	display: none !important;
 }

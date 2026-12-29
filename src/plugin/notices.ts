@@ -11,6 +11,8 @@ export type NoticeId =
 	| 'recovering'
 	| 'conflict'
 	| 'broken-config'
+	| 'newer-config'
+	| 'newer-files'
 	| 'problems'
 	| 'new-password'
 	| 'no-config'
@@ -100,8 +102,26 @@ export function noticesFor(c: NoticeContext): Notice[] {
 		else if (broken.differences.length > 0) body.push(`The two versions differ in ${listing(broken.differences.map((f) => FIELD_NAMES[f]))}.`);
 		if (broken.differences?.includes('password')) body.push('A different password means the other device changed it, or was set up separately.');
 		out.push(note('broken-config', 'err', false, 'stillcrypt.json has a merge conflict', body));
+	} else if (broken?.newer) {
+		out.push(
+			note('newer-config', 'err', false, 'stillcrypt.json is from a newer StillCrypt', [
+				'Update StillCrypt on this device to use this vault. Nothing will be locked or unlocked until then.',
+			]),
+		);
 	} else if (broken) {
 		out.push(note('broken-config', 'err', false, 'stillcrypt.json is damaged', [`${broken.reason}. Nothing will be locked or unlocked until it's fixed.`]));
+	}
+	if (s.newerFiles.length > 0) {
+		out.push(
+			note(
+				'newer-files',
+				'err',
+				false,
+				'Some files are from a newer StillCrypt',
+				['Update StillCrypt on this device to open them. Nothing will be locked or unlocked until then.'],
+				s.newerFiles,
+			),
+		);
 	}
 	if (s.problems.length > 0) {
 		out.push(note('problems', 'err', false, 'The vault has problems, so nothing will change', ['Fix these, then try again:'], s.problems));

@@ -19,7 +19,7 @@ describe('lockVault', () => {
 		const store = memoryStore({ ...notes, 'huge.md': 'big' }, { sizes: { 'huge.md': MAX_ENCRYPT_BYTES + 1 } });
 		const a = ask(PASSWORD);
 		const r = await lockVault(ctx(store), a);
-		expect(r).toEqual({ encrypted: 2, tooLarge: ['huge.md'], newPassword: false, setup: true });
+		expect(r).toMatchObject({ encrypted: 2, tooLarge: ['huge.md'], newPassword: false, setup: true });
 		expect(a.calls).toEqual([true]);
 		const files = store.files();
 		expect(isLocked('a.md', files['a.md']!)).toBe(true);
@@ -71,7 +71,7 @@ describe('lockVault', () => {
 		await lockVault(ctx(store), ask(PASSWORD));
 		const before = snapshot(store);
 		const a = ask(PASSWORD);
-		expect(await lockVault(ctx(store), a)).toEqual({ encrypted: 0, tooLarge: [], newPassword: false, setup: false });
+		expect(await lockVault(ctx(store), a)).toEqual({ encrypted: 0, tooLarge: [], newPassword: false, setup: false, key: null });
 		expect(a.calls).toEqual([]);
 		expect(snapshot(store)).toEqual(before);
 	});
@@ -82,7 +82,7 @@ describe('lockVault', () => {
 		const locked = store.files()['a.md'];
 		store.put('new.md', '# New\n');
 		const a = ask(PASSWORD);
-		expect(await lockVault(ctx(store), a)).toEqual({ encrypted: 1, tooLarge: [], newPassword: false, setup: false });
+		expect(await lockVault(ctx(store), a)).toMatchObject({ encrypted: 1, tooLarge: [], newPassword: false, setup: false });
 		expect(a.calls).toEqual([false]);
 		expect(store.files()['a.md']).toEqual(locked);
 		expect(isLocked('new.md', store.files()['new.md']!)).toBe(true);

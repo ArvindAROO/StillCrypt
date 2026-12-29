@@ -9,11 +9,13 @@ import { StillCryptError } from '../errors';
 import { decryptFile, encryptFile } from '../file-codec';
 import { bytesEqual } from '../format/bytes';
 import { fingerprint, runTransaction, type Change } from '../txn/engine';
-import { assertStrongPassword, needsSetup, openVault } from './open-vault';
+import { assertStrongPassword, needsSetup, openVault, type HeldKey } from './open-vault';
 import { configChange, withVault, type OpContext } from './prepare';
 
 export interface PasswdResult {
 	reencrypted: number;
+	/** The new keys. */
+	key: HeldKey;
 }
 
 export async function changePassword(ctx: OpContext, current: () => Promise<string>, next: () => Promise<string>): Promise<PasswdResult> {
@@ -44,6 +46,6 @@ export async function changePassword(ctx: OpContext, current: () => Promise<stri
 		});
 		changes.push(configChange(configStat, { ...config, kdf, check }));
 		await runTransaction(ctx.store, 'passwd', old, changes, ctx);
-		return { reencrypted: scan.encrypted.length };
+		return { reencrypted: scan.encrypted.length, key: { kdf, keys, check } };
 	});
 }

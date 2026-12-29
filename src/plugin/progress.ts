@@ -4,6 +4,7 @@
  * No obsidian import: unit-tested in plain Node.
  */
 import type { ProgressEvent } from '../core/txn/engine';
+import type { OpName } from './session';
 
 /** Bytes-equivalent cost of opening, syncing and renaming one file. */
 export const PER_FILE_COST = 256 * 1024;
@@ -27,8 +28,9 @@ export function progressFraction(e: ProgressEvent): number {
 
 const PHASES = { verify: 'Checking', swap: 'Replacing' } as const;
 
-export function describeProgress(op: 'lock' | 'unlock' | 'recover', e: ProgressEvent): { phase: string; count: string; file: string } {
-	const phase = e.phase === 'stage' ? (op === 'unlock' ? 'Decrypting' : 'Encrypting') : PHASES[e.phase];
+export function describeProgress(op: OpName, e: ProgressEvent): { phase: string; count: string; file: string } {
+	const stage = op === 'unlock' ? 'Decrypting' : op === 'passwd' ? 'Re-encrypting' : 'Encrypting';
+	const phase = e.phase === 'stage' ? stage : PHASES[e.phase];
 	if (e.path === '') return { phase, count: '', file: '' };
 	const size = e.bytes >= 1_000_000 ? ` (${Math.round(e.bytes / 1_000_000)} MB)` : '';
 	return { phase, count: `file ${e.done + 1} of ${e.total}`, file: e.path + size };

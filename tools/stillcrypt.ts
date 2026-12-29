@@ -54,6 +54,7 @@ class CliExit extends Error {
 
 const EXIT: Partial<Record<StillCryptErrorCode, number>> = {
 	BAD_CONFIG: 1,
+	NEWER_CONFIG: 1,
 	WRONG_PASSWORD: 2,
 	NOT_CURRENT_PASSWORD: 2,
 	WEAK_PASSWORD: 2,
@@ -280,7 +281,7 @@ main(process.argv.slice(2)).then(
 			process.exit(e.code);
 		}
 		if (e instanceof StillCryptError) {
-			const prefix = e.code === 'BAD_CONFIG' ? `${CONFIG_PATH}: ` : '';
+			const prefix = e.code === 'BAD_CONFIG' || e.code === 'NEWER_CONFIG' ? `${CONFIG_PATH}: ` : '';
 			process.stderr.write(`${prefix}${e.message}\n`);
 			process.exit(EXIT[e.code] ?? 3);
 		}

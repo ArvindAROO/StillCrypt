@@ -6,7 +6,7 @@ import { decryptFile, encryptFile } from '../file-codec';
 import { buildFooter } from '../footer/footer';
 import { bytesEqual } from '../format/bytes';
 import { fingerprint, runTransaction, type Change } from '../txn/engine';
-import { declineNewPassword, openVault, type AskPassword, type ConfirmNewPassword } from './open-vault';
+import { declineNewPassword, openVault, type AskPassword, type ConfirmNewPassword, type HeldKey } from './open-vault';
 import { configChange, configOutdated, withVault, type OpContext } from './prepare';
 
 export interface LockResult {
@@ -17,19 +17,23 @@ export interface LockResult {
 	newPassword: boolean;
 	/** True when this lock set the vault's first password. */
 	setup: boolean;
+	/** The keys the lock used, or null when it had nothing to do and opened nothing. */
+	key: HeldKey | null;
 }
 
 export interface LockOptions {
 	/** Lets a fully unlocked vault lock under a password that isn't its current one; see ConfirmNewPassword. */
 	confirmNewPassword?: ConfirmNewPassword;
+	/** Keys already derived, tried before asking (design section 13, M4b). */
+	held?: HeldKey | null;
 }
 
 export async function lockVault(ctx: OpContext, ask: AskPassword, options: LockOptions = {}): Promise<LockResult> {
 	return withVault(ctx, async ({ config, configStat, scan }) => {
 		const tooLarge = scan.tooLarge.map((f) => f.path);
-		if (scan.toEncrypt.length === 0 && config.kdf && config.check) return { encrypted: 0, tooLarge, newPassword: false, setup: false };
+		if (scan.toEncrypt.length === 0 && config.kdf && config.check) return { encrypted: 0, tooLarge, newPassword: false, setup: false, key: null };
 
-		const v = await openVault(ctx.store, config, scan, ask, options.confirmNewPassword ?? declineNewPassword);
+		const v = await openVault(ctx.store, config, scan, ask, options.confirmNewPassword ?? declineNewPassword, options.held);
 		const changes: Change[] = scan.toEncrypt.map((f) => ({
 			path: f.path,
 			expect: { size: f.size, mtimeMs: f.mtimeMs },
@@ -45,6 +49,6 @@ export async function lockVault(ctx: OpContext, ask: AskPassword, options: LockO
 		}));
 		if (configOutdated(config, v.kdf, v.check)) changes.push(configChange(configStat, { ...config, kdf: v.kdf, check: v.check }));
 		await runTransaction(ctx.store, 'lock', v, changes, ctx);
-		return { encrypted: scan.toEncrypt.length, tooLarge, newPassword: v.newPassword, setup: v.setup };
+		return { encrypted: scan.toEncrypt.length, tooLarge, newPassword: v.newPassword, setup: v.setup, key: { kdf: v.kdf, keys: v.keys, check: v.check } };
 	});
 }

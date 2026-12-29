@@ -5,17 +5,34 @@ import type { VaultStatus } from '../../src/plugin/status';
 const status = (salt: string | null) => ({ salt }) as VaultStatus;
 
 describe('plugin data', () => {
+	const DEFAULT = { version: 1, configSalt: null, remember: false, idleLock: false, idleMinutes: 15, welcomed: false };
+
 	it('anything unexpected gives the default', () => {
-		for (const raw of [undefined, null, 'x', [], { configSalt: 5 }, { version: 2, configSalt: 'a' }]) {
-			expect(parsePluginData(raw)).toEqual({ version: 1, configSalt: null });
+		for (const raw of [undefined, null, 'x', [], { version: 2, configSalt: 'a' }]) {
+			expect(parsePluginData(raw)).toEqual(DEFAULT);
 		}
-		expect(parsePluginData({ version: 1, configSalt: 'abc=' })).toEqual({ version: 1, configSalt: 'abc=' });
+		expect(parsePluginData({ version: 1, configSalt: 'abc=' })).toEqual({ ...DEFAULT, configSalt: 'abc=' });
+	});
+
+	it('M4a data gives the new device settings their defaults', () => {
+		expect(parsePluginData({ version: 1, configSalt: 'abc=' })).toEqual({ ...DEFAULT, configSalt: 'abc=' });
+	});
+
+	it('a bad field resets only itself', () => {
+		const good = { version: 1, configSalt: 'abc=', remember: true, idleLock: true, idleMinutes: 30, welcomed: true };
+		expect(parsePluginData(good)).toEqual(good);
+		for (const idleMinutes of [0, 1441, 2.5, '10', null]) expect(parsePluginData({ ...good, idleMinutes })).toEqual({ ...good, idleMinutes: 15 });
+		expect(parsePluginData({ ...good, configSalt: 5 })).toEqual({ ...good, configSalt: null });
+		expect(parsePluginData({ ...good, remember: 'yes' })).toEqual({ ...good, remember: false });
+		expect(parsePluginData({ ...good, idleLock: 1 })).toEqual({ ...good, idleLock: false });
+		expect(parsePluginData({ ...good, welcomed: null })).toEqual({ ...good, welcomed: false });
+		for (const idleMinutes of [1, 1440]) expect(parsePluginData({ ...good, idleMinutes }).idleMinutes).toBe(idleMinutes);
 	});
 
 	it('remembers a new salt once, and never forgets it when stillcrypt.json disappears', () => {
 		const d = parsePluginData(undefined);
 		const next = rememberConfig(d, status('abc='))!;
-		expect(next).toEqual({ version: 1, configSalt: 'abc=' });
+		expect(next).toEqual({ ...DEFAULT, configSalt: 'abc=' });
 		expect(rememberConfig(next, status('abc='))).toBeNull();
 		expect(rememberConfig(next, status(null))).toBeNull();
 	});

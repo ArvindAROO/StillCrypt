@@ -17,7 +17,7 @@ describe('changePassword', () => {
 		await lockVault(ctx(store), ask(PASSWORD));
 		edit(store, 'a.md', (t) => t.replace('[[Old]]', '[[New]]'));
 		const oldSalt = readKdfParams('a.md', store.files()['a.md']!).salt;
-		expect(await changePassword(ctx(store), pw(PASSWORD), pw(OTHER))).toEqual({ reencrypted: 3 });
+		expect(await changePassword(ctx(store), pw(PASSWORD), pw(OTHER))).toMatchObject({ reencrypted: 3 });
 		const files = store.files();
 		for (const p of ['a.md', 'Old.md', 'plain.md']) expect(bytesEqual(readKdfParams(p, files[p]!).salt, oldSalt)).toBe(false);
 		expect(text(store, 'a.md')).toContain('%%stillcrypt-links%%\n[[New]]\n');
@@ -32,7 +32,7 @@ describe('changePassword', () => {
 		const store = memoryStore(notes);
 		await lockVault(ctx(store), ask(PASSWORD));
 		store.put('new.md', '# New\n');
-		expect(await changePassword(ctx(store), pw(PASSWORD), pw(OTHER))).toEqual({ reencrypted: 3 });
+		expect(await changePassword(ctx(store), pw(PASSWORD), pw(OTHER))).toMatchObject({ reencrypted: 3 });
 		expect(text(store, 'new.md')).toBe('# New\n');
 	});
 
@@ -41,7 +41,7 @@ describe('changePassword', () => {
 		await lockVault(ctx(store), ask(PASSWORD));
 		await unlockVault(ctx(store), ask(PASSWORD));
 		const before = snapshot(store);
-		expect(await changePassword(ctx(store), pw(PASSWORD), pw(OTHER))).toEqual({ reencrypted: 0 });
+		expect(await changePassword(ctx(store), pw(PASSWORD), pw(OTHER))).toMatchObject({ reencrypted: 0 });
 		const after = snapshot(store);
 		for (const p of Object.keys(before)) if (p !== CONFIG_PATH) expect(after[p]).toEqual(before[p]);
 		expect(after[CONFIG_PATH]).not.toEqual(before[CONFIG_PATH]);

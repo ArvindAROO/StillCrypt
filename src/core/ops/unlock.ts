@@ -8,7 +8,7 @@ import { applyFooterRenames, type RenameReport } from '../footer/renames';
 import { containerKindFor } from '../format/container';
 import { bytesEqual } from '../format/bytes';
 import { fingerprint, runTransaction, type Change } from '../txn/engine';
-import { openVault, type AskPassword } from './open-vault';
+import { openVault, type AskPassword, type HeldKey } from './open-vault';
 import { configChange, configOutdated, withVault, type OpContext } from './prepare';
 
 export interface UnlockResult {
@@ -16,13 +16,20 @@ export interface UnlockResult {
 	renamed: Array<{ path: string; renames: Array<{ from: string; to: string }> }>;
 	/** Notes decrypted unchanged because their footer edits couldn't be mapped back. */
 	footerReports: Array<{ path: string; reason: RenameReport }>;
+	/** The keys the unlock used, or null when nothing was locked. */
+	key: HeldKey | null;
 }
 
-export async function unlockVault(ctx: OpContext, ask: AskPassword): Promise<UnlockResult> {
-	return withVault(ctx, async ({ config, configStat, scan }) => {
-		if (scan.encrypted.length === 0) return { decrypted: 0, renamed: [], footerReports: [] };
+export interface UnlockOptions {
+	/** Keys already derived, tried before asking (design section 13, M4b). */
+	held?: HeldKey | null;
+}
 
-		const v = await openVault(ctx.store, config, scan, ask);
+export async function unlockVault(ctx: OpContext, ask: AskPassword, options: UnlockOptions = {}): Promise<UnlockResult> {
+	return withVault(ctx, async ({ config, configStat, scan }) => {
+		if (scan.encrypted.length === 0) return { decrypted: 0, renamed: [], footerReports: [], key: null };
+
+		const v = await openVault(ctx.store, config, scan, ask, undefined, options.held);
 		const renamed: UnlockResult['renamed'] = [];
 		const footerReports: UnlockResult['footerReports'] = [];
 		const changes: Change[] = scan.encrypted.map((f) => {
@@ -50,6 +57,6 @@ export async function unlockVault(ctx: OpContext, ask: AskPassword): Promise<Unl
 		});
 		if (configOutdated(config, v.kdf, v.check)) changes.push(configChange(configStat, { ...config, kdf: v.kdf, check: v.check }));
 		await runTransaction(ctx.store, 'unlock', v, changes, ctx);
-		return { decrypted: scan.encrypted.length, renamed, footerReports };
+		return { decrypted: scan.encrypted.length, renamed, footerReports, key: { kdf: v.kdf, keys: v.keys, check: v.check } };
 	});
 }

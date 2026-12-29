@@ -4,7 +4,7 @@ import type { KdfParams, VaultKeys } from '../../src/core/crypto/keys';
 import { encryptFile, KDF_PROBE_BYTES } from '../../src/core/file-codec';
 import { toBase64, utf8Encode } from '../../src/core/format/bytes';
 import { MAX_ENCRYPT_BYTES } from '../../src/core/constants';
-import { scanVault } from '../../src/core/state';
+import { describeProblem, scanVault } from '../../src/core/state';
 import { memoryStore } from '../helpers/memory-store';
 import { keysFor } from '../helpers/vectors';
 
@@ -108,6 +108,18 @@ describe('scanVault', () => {
 		expect(r.encrypted.map((e) => e.path)).toEqual(['fake.md', 'future.md']);
 		expect(r.toEncrypt.map(pk)).toEqual([{ path: 'empty.md', kind: 'markdown' }]);
 		expect(r.state).toBe('mixed');
+	});
+
+	it('a newer cipher suite counts as a newer StillCrypt too, and says so', async () => {
+		const locked = await lockA('x.md', '# X');
+		const text = new TextDecoder().decode(locked);
+		const b64 = text.split('\n')[1]!;
+		const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+		bytes[1] = 2;
+		const forged = text.replace(b64, btoa(String.fromCharCode(...bytes)));
+		const r = await scanVault(memoryStore({ 'x.md': forged }), config());
+		expect(r.problems).toEqual([{ kind: 'unsupported-version', path: 'x.md' }]);
+		expect(describeProblem(r.problems[0]!)).toBe('from a newer StillCrypt: x.md');
 	});
 
 	describe('files over the size limit (owner, 2026-12-28)', () => {

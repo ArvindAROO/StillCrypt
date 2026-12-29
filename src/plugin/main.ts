@@ -1,11 +1,12 @@
 /**
- * Lifecycle only (design section 5): the panel, the command and ribbon icon, recovery at startup, and
- * cancelling an operation when a note is edited mid-way. The plugin reaches the files through the M3 Node
- * file store on the vault folder (desktop only).
+ * Lifecycle only (design section 5): the panel, the command and ribbon icon, recovery at startup, cancelling
+ * an operation when a note is edited mid-way, counting input for idle lock, and opening the panel on the
+ * first run. The plugin reaches the files through the M3 Node file store on the vault folder (desktop only).
  */
 import { apiVersion, debounce, FileSystemAdapter, Notice, Plugin, requireApiVersion } from 'obsidian';
 import { nodeFileStore } from '../node/fs-store';
 import { nodeHost } from '../node/host';
+import { IdleClock, shouldIdleLock } from './idle';
 import { guardOpenFiles } from './note-guard';
 import { PanelView, VIEW_TYPE } from './panel-view';
 import { parsePluginData, type PluginData } from './plugin-data';
@@ -20,6 +21,10 @@ export default class StillCryptPlugin extends Plugin {
 	recovery: null | 'running' | { conflicts: string[]; blocked: RecoveryBlock } = null;
 
 	private readonly refreshSoon = debounce(() => this.refreshPanels(), 2000, true);
+	/** Public for the end-to-end tests. */
+	readonly idle = new IdleClock(Date.now());
+	private readonly listened = new Set<Window>();
+	private idleChecking = false;
 
 	async onload(): Promise<void> {
 		this.settings = parsePluginData(await this.loadData());
@@ -31,6 +36,7 @@ export default class StillCryptPlugin extends Plugin {
 			new Notice(this.unavailable);
 		} else if (adapter instanceof FileSystemAdapter) this.session = new VaultSession(nodeFileStore(adapter.getBasePath()), nodeHost());
 		else this.unavailable = 'StillCrypt needs the desktop app.';
+		if (this.session) this.session.remember = this.settings.remember;
 
 		this.registerView(VIEW_TYPE, (leaf) => new PanelView(leaf, this));
 		this.addRibbonIcon('lock', 'Open StillCrypt', () => void this.openPanel());
@@ -42,11 +48,58 @@ export default class StillCryptPlugin extends Plugin {
 		this.registerEvent(this.app.vault.on('delete', changed));
 		this.registerEvent(this.app.vault.on('rename', changed));
 
-		this.app.workspace.onLayoutReady(() => void this.recoverAtStartup());
+		// Idle lock counts keyboard, mouse and wheel input in every Obsidian window, popouts included: those open
+		// later, and those already open when the plugin is turned on. Capture, so a handler that stops an event
+		// can't hide it, which could otherwise lock the vault under someone typing.
+		const touch = () => this.idle.touch(Date.now());
+		const listen = (win: Window) => {
+			if (this.listened.has(win)) return;
+			this.listened.add(win);
+			for (const type of ['keydown', 'mousedown', 'mousemove', 'wheel'] as const) this.registerDomEvent(win, type, touch, { capture: true, passive: true });
+		};
+		listen(window);
+		this.registerEvent(this.app.workspace.on('window-open', (w) => listen(w.win)));
+		this.registerEvent(this.app.workspace.on('window-close', (w) => this.listened.delete(w.win)));
+		this.registerInterval(window.setInterval(() => void this.checkIdle(), 15_000));
+
+		this.app.workspace.onLayoutReady(() => {
+			this.app.workspace.iterateAllLeaves((leaf) => listen(leaf.view.containerEl.win));
+			void this.recoverAtStartup().then(() => this.welcome());
+		});
 	}
 
 	onunload(): void {
 		this.session?.cancel('user');
+		this.session?.forget();
+	}
+
+	/**
+	 * Lock after idle time (design section 13, M4b decisions). Cheap checks first; then one status read, so a
+	 * locked vault doesn't pop the panel open; then the panel locks as its button does. One try per idle period.
+	 * Public so the end-to-end tests can pass a time in the future.
+	 */
+	async checkIdle(now = Date.now()): Promise<void> {
+		const session = this.session;
+		if (!session || this.idleChecking) return;
+		const base = { settings: this.settings, keyHeld: session.keyHeld, busy: session.busy, recovery: this.recovery, idleMs: this.idle.idleFor(now) };
+		if (!shouldIdleLock({ ...base, state: 'unlocked' })) return;
+		this.idleChecking = true;
+		try {
+			this.idle.touch(now);
+			const status = await session.status().catch(() => null);
+			if (!shouldIdleLock({ ...base, state: status?.state ?? null })) return;
+			const view = await this.openPanel();
+			await view?.lockFromIdle();
+		} finally {
+			this.idleChecking = false;
+		}
+	}
+
+	/** The first time the plugin runs in this vault, the panel opens by itself, so it can be found even with the ribbon hidden. */
+	private async welcome(): Promise<void> {
+		if (this.settings.welcomed) return;
+		await this.openPanel();
+		await this.saveSettings({ ...this.settings, welcomed: true });
 	}
 
 	async saveSettings(next: PluginData): Promise<void> {
@@ -55,16 +108,18 @@ export default class StillCryptPlugin extends Plugin {
 	}
 
 	/** Opens the panel in the right sidebar, or shows and refreshes it if it is open already. */
-	async openPanel(): Promise<void> {
+	async openPanel(): Promise<PanelView | null> {
 		const { workspace } = this.app;
 		let leaf = workspace.getLeavesOfType(VIEW_TYPE)[0] ?? null;
 		if (!leaf) {
 			leaf = workspace.getRightLeaf(false);
-			if (!leaf) return;
+			if (!leaf) return null;
 			await leaf.setViewState({ type: VIEW_TYPE, active: true });
 		}
 		await workspace.revealLeaf(leaf);
-		if (leaf.view instanceof PanelView) await leaf.view.refresh();
+		if (!(leaf.view instanceof PanelView)) return null;
+		await leaf.view.refresh();
+		return leaf.view;
 	}
 
 	applyRecovery(outcome: RecoveryOutcome): void {
@@ -98,7 +153,7 @@ export default class StillCryptPlugin extends Plugin {
 		else this.refreshSoon();
 	}
 
-	private async refreshPanels(): Promise<void> {
+	async refreshPanels(): Promise<void> {
 		for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE)) {
 			if (leaf.view instanceof PanelView) await leaf.view.refresh();
 		}

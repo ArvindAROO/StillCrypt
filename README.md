@@ -9,7 +9,7 @@ StillCrypt is a desktop Obsidian plugin that encrypts the notes in a vault in pl
 - **You choose what gets encrypted.** Include or exclude rules (for example, "everything except `Public/**`") decide which files are locked. Attachments are optional.
 - **No lock-in.** Every locked file can be decrypted on its own with just the password, by StillCrypt, by the bundled command-line tool, or by a few lines of code in any language. The format is published.
 
-> **Status: early development.** The file format, the encryption core, the vault engine and the command-line tools are done and tested (M1 to M3). The plugin's side panel can lock and unlock (M4a); settings, idle lock and Git buttons are still being built. See [Roadmap](#roadmap). Don't use it on a vault you care about yet.
+> **Status: early development.** The file format, the encryption core, the vault engine and the command-line tools are done and tested (M1 to M3). The plugin's side panel can lock and unlock, change the password, and has its settings, Remember and idle lock (M4); the Git buttons are still being built. See [Roadmap](#roadmap). Don't use it on a vault you care about yet.
 
 ---
 
@@ -117,14 +117,17 @@ StillCrypt is built for one person keeping a private vault in Git. It does not p
 
 ## Using the plugin
 
-StillCrypt works from a side panel. Open it with the lock icon in the left ribbon, or with **StillCrypt: Open panel** in the command palette. The panel says whether the vault is locked, unlocked or partly locked, and how many files are in each state.
+StillCrypt works from a side panel. It opens by itself the first time the plugin runs in a vault; after that, open it with the lock icon in the left ribbon, or with **StillCrypt: Open panel** in the command palette. The panel says whether the vault is locked, unlocked or partly locked, and how many files are in each state.
 
 - **First setup.** Type a password twice (at least 12 characters) and choose **Set password and lock**. There is no way to recover a forgotten password, so keep it somewhere safe.
 - **Lock.** Type the vault's password and choose **Lock**. Open notes are saved and their tabs emptied while files are replaced, then reopened. Typing a different password while the vault is fully unlocked asks you to type it again, then locks every file with the new one.
 - **Unlock.** Type the password and choose **Unlock**. Renames made while locked are carried back into the notes.
+- **Change password.** Under **Change password**, type the current password and the new one twice. A locked vault has every locked file encrypted again under the new password, so your next commit changes all of them; an unlocked one only changes `stillcrypt.json`. Hidden until the vault has a password.
+- **This vault** settings are saved in `stillcrypt.json`, the same on every device: keep backlinks working (on by default), keep tags working, encrypt attachments, and what gets encrypted (everything except some patterns, or only some patterns, one glob per line). Each change is saved as you make it. They can be changed only while nothing is encrypted, since locked files keep the settings they were locked with.
+- **This device** settings stay on this computer. **Remember until Obsidian closes** keeps the key in memory after you next lock or unlock with the password, so you aren't asked again until Obsidian quits; **Forget it** drops it at once. **Lock after idle time** (needs Remember) locks the vault after that many minutes with no keyboard or mouse use in Obsidian.
 - **If something goes wrong.** Every lock and unlock is all-or-nothing. A wrong password changes nothing. Editing a note during an operation cancels it. If Obsidian quits part-way, the operation is finished or undone the next time it starts.
 
-Cards in the panel explain anything that needs attention: the vault is unlocked, some files aren't encrypted yet, `stillcrypt.json` is missing or has a merge conflict, a password is new, or an interrupted operation needs you. Cards that only inform can be closed, and stay closed until the vault's state changes.
+Cards in the panel explain anything that needs attention: the vault is unlocked, some files aren't encrypted yet, `stillcrypt.json` is missing or has a merge conflict, the vault or some files come from a newer StillCrypt, a password is new, or an interrupted operation needs you. Cards that only inform can be closed, and stay closed until the vault's state changes.
 
 ## Decrypting without StillCrypt
 
@@ -188,7 +191,7 @@ Each is all-or-nothing, and each first finishes or undoes anything a crash left 
 | M2 | Link and tag footer, rename mapping | **Done** |
 | M3 | Vault engine: config and scope rules, vault state, all-or-nothing lock and unlock, crash recovery, password change, and the `stillcrypt` CLI | **Done** |
 | M4a | Obsidian plugin: side panel, lock and unlock, open-note handling, recovery at startup, end-to-end tests | **Done** |
-| M4b | Plugin settings, remembering the password, idle lock, change password | Planned |
+| M4b | Plugin settings, remembering the password, idle lock, change password | **Done** |
 | M5 | Git: commit, push, pull, joining from a second machine, conflict copies, pre-commit hook | Planned |
 | M6 | Vault check (fsck), recovery key, release | Planned |
 | Later | Encrypt or decrypt a single file; in-memory decryption; other editors (the core has no Obsidian code) | Ideas |

@@ -72,7 +72,7 @@ function base64(v: unknown, field: string, length: number): Uint8Array {
 	return bytes;
 }
 
-function validPattern(p: unknown): p is string {
+export function isValidPattern(p: unknown): p is string {
 	return typeof p === 'string' && p !== '' && !p.startsWith('/') && !p.includes('\\') && !p.split('/').includes('..') && isUsableGlob(p);
 }
 
@@ -84,7 +84,7 @@ function scope(v: unknown): ScopeConfig {
 	const patterns = o.patterns ?? [];
 	if (!Array.isArray(patterns)) throw bad('scope.patterns', 'must be a list of globs');
 	for (const p of patterns) {
-		if (!validPattern(p)) throw bad('scope.patterns', 'each glob must be non-empty, relative to the vault, without "\\" or "..", not start with "!" (use include mode instead), and be a valid glob');
+		if (!isValidPattern(p)) throw bad('scope.patterns', 'each glob must be non-empty, relative to the vault, without "\\" or "..", not start with "!" (use include mode instead), and be a valid glob');
 	}
 	return { mode, patterns: [...(patterns as string[])] };
 }
@@ -108,6 +108,11 @@ export function parseConfig(bytes: Uint8Array): VaultConfig {
 		json = JSON.parse(utf8Decode(bytes));
 	} catch {
 		throw bad('config', 'not valid JSON');
+	}
+	// The version first: a newer StillCrypt's file usually adds settings this one doesn't know.
+	const version = json !== null && typeof json === 'object' && !Array.isArray(json) ? (json as Json).version : undefined;
+	if (typeof version === 'number' && Number.isInteger(version) && version > 1) {
+		throw new StillCryptError('NEWER_CONFIG', `stillcrypt.json was written by a newer StillCrypt (version ${version})`);
 	}
 	const o = object(json, 'config', ['version', 'kdf', 'check', 'scope', 'attachments', 'footer']);
 	if (o.version !== 1) throw bad('version', 'must be 1');

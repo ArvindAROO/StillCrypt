@@ -10,7 +10,7 @@ v1 is built in milestones. Each one ends in working, tested software, and each g
 | M1 | Format and crypto core | Scaffold, FORMAT.md, Python reference and test vectors, TS keys, payload, containers, decrypt CLI | 5, 6, 7, 15 |
 | M2 | Footer | Link and tag recognition on @lezer/markdown, footer builder, rename mapping | 8 |
 | M3 | Vault engine (**done** 2026-12-28, as M3a and M3b) | stillcrypt.json, scope rules, vault state, transaction engine with recovery, Node FileStore, fault-injection tests, lock/unlock/password-change operations | 9, 10, 11 |
-| M4 | Obsidian plugin | Side panel, open-note guard, device settings, idle lock, startup recovery, warning for files over 100 MiB that stay plaintext, wdio end-to-end tests | 9, 13, 16 e2e |
+| M4 | Obsidian plugin (**done** 2026-12-29, as M4a and M4b) | Side panel, open-note guard, device settings, idle lock, startup recovery, warning for files over 100 MiB that stay plaintext, wdio end-to-end tests | 9, 13, 16 e2e |
 | M5 | Git | Commit, push, pull, first-use join, .gitattributes, conflict copies, history warning, pre-commit hook and stillcrypt-check CLI | 12 |
 | M6 | Check and release | fsck, recovery key, benchmark, acceptance suite, release packaging | 14, 16, requirements doc acceptance tests |
 
@@ -30,7 +30,7 @@ Copy these by hand into a throwaway vault and record pass or fail with a note:
 ## M4 split (owner's decision, 2026-12-28)
 
 - **M4a** (plan: `2026-12-28-m4a-panel-lock-unlock.md`): the fixes from the review of `lock --new-password`, progress by bytes, the side panel with lock, unlock, first setup and a new password at lock, the notices (including a missing or broken `stillcrypt.json`), recovery at startup, the open-note guard, and the end-to-end tests in real Obsidian. It ends with the modified-time probe below, whose result goes to the owner.
-- **M4b**: the "This vault" and "This device" settings, "Remember until Obsidian closes", idle lock, Change password, and whatever the owner decides about modified times.
+- **M4b** (plan: `2026-12-29-m4b-settings-remember-passwd.md`, done): the "This vault" and "This device" settings, "Remember until Obsidian closes", idle lock, Change password, the newer-StillCrypt messages below, and the owner's decision not to restore modified times.
 - **How the plugin reaches the files**: it uses the M3 Node file store directly on the vault folder (the plugin is desktop-only), not Obsidian's adapter, so it runs the code the crash tests already cover. Obsidian picks the swapped files up through its file watcher (M0 check 5).
 - **End-to-end tests** run on the owner's Mac in a visible window, and in CI on Linux only when started by hand (2026-12-29), under the safeguards in design section 16. A manual checklist is kept as well.
 
@@ -47,14 +47,16 @@ Copy these by hand into a throwaway vault and record pass or fail with a note:
      | mtime put back, same size | **old** | **old** | (no link added) | old |
      | control: new mtime | new | new | new | new |
 
-     So Obsidian notices a swap by size or modified time, not by contents: with both unchanged, it keeps showing the old text, in the cache and in the open editor. Lock and unlock always change a note's size (an encrypted note is always longer than its plaintext), so putting the mtime back would still be noticed for StillCrypt's own swaps; but it would rest on that, and an edit made by another tool with the mtime held would be missed the same way. Linux (inotify) and Windows are not probed yet. **Decision left to the owner (M4b).**
+     So Obsidian notices a swap by size or modified time, not by contents: with both unchanged, it keeps showing the old text, in the cache and in the open editor. Lock and unlock always change a note's size (an encrypted note is always longer than its plaintext), so putting the mtime back would still be noticed for StillCrypt's own swaps; but it would rest on that, and an edit made by another tool with the mtime held would be missed the same way. Linux (inotify) and Windows are not probed yet. **Decided (owner, 2026-12-29): mtimes are not restored** (design section 13, M4b decisions): a password change keeps every encrypted file the same size, so a restored mtime would make Obsidian miss it.
 
-## To fix: a vault from a newer StillCrypt (noted by the owner, 2026-12-29)
+## Fixed in M4b: a vault from a newer StillCrypt (noted by the owner, 2026-12-29)
 
 Two machines share a vault through Git, and one has a newer StillCrypt. Both cases are safe today (nothing changes), but the panel's words are wrong or unhelpful:
 
 1. **Encrypted files from a newer StillCrypt** are refused, and the panel only says "unsupported format version: Alice.md".
 2. **A newer `stillcrypt.json`** shows as "stillcrypt.json is damaged". That's wrong, and it could push someone to "fix" a good file.
+
+Now (design section 13, M4b decisions): a newer `stillcrypt.json` shows "stillcrypt.json is from a newer StillCrypt", and such files get the card "Some files are from a newer StillCrypt" with their list, both saying to update StillCrypt on this device. The CLI says "from a newer StillCrypt: <path>".
 
 ## M4 changes to M3 behaviour (owner's decisions, 2026-12-28)
 

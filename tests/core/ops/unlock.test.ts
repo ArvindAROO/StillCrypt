@@ -64,7 +64,7 @@ describe('unlockVault', () => {
 
 	it('on an unlocked vault, does nothing and asks for no password', async () => {
 		const a = ask(PASSWORD);
-		expect(await unlockVault(ctx(memoryStore(notes)), a)).toEqual({ decrypted: 0, renamed: [], footerReports: [] });
+		expect(await unlockVault(ctx(memoryStore(notes)), a)).toEqual({ decrypted: 0, renamed: [], footerReports: [], key: null });
 		expect(a.calls).toEqual([]);
 	});
 });

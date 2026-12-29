@@ -128,3 +128,37 @@ export function fixtureNotes(): Map<string, Buffer> {
 	walk(root);
 	return out;
 }
+
+type PluginHandle = { checkIdle(now: number): Promise<void>; refreshPanels(): Promise<void>; settings: { welcomed: boolean } };
+
+/** Runs the plugin's idle check as if `now` were the time (a test can't wait 15 minutes). */
+export async function checkIdle(now: number): Promise<void> {
+	await browser.executeObsidian(async ({ app }, at) => {
+		const p = (app as unknown as { plugins: { plugins: Record<string, PluginHandle> } }).plugins.plugins['stillcrypt'];
+		if (!p) throw new Error('no stillcrypt plugin');
+		await p.checkIdle(at);
+	}, now);
+	await pause();
+}
+
+/** What a vault event does about 2 s later: every open panel re-reads the vault and redraws. */
+export async function refreshPanels(): Promise<void> {
+	await browser.executeObsidian(async ({ app }) => {
+		const p = (app as unknown as { plugins: { plugins: Record<string, PluginHandle> } }).plugins.plugins['stillcrypt'];
+		if (!p) throw new Error('no stillcrypt plugin');
+		await p.refreshPanels();
+	});
+}
+
+/** Opens one of the panel's collapsible sections: vault-settings, device-settings or passwd. */
+export async function openSection(name: 'vault-settings' | 'device-settings' | 'passwd'): Promise<void> {
+	const d = $(`details.stillcrypt-${name}`);
+	await d.waitForExist({ timeout: 10_000 });
+	if (!(await d.getProperty('open'))) await d.$('summary').click();
+	await pause();
+}
+
+/** textContent, not getText: the sidebar may still be animating, and getText reads that as empty. */
+export async function textOf(selector: string): Promise<string> {
+	return String(await $(selector).getProperty('textContent'));
+}

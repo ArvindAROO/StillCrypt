@@ -58,7 +58,7 @@ export function describeProblem(p: ScanProblem): string {
 		case 'damaged-header':
 			return `damaged header: ${p.path}`;
 		case 'unsupported-version':
-			return `unsupported format version: ${p.path}`;
+			return `from a newer StillCrypt: ${p.path}`;
 		case 'unreadable':
 			return `can't read: ${p.path}`;
 	}
@@ -105,7 +105,9 @@ export async function scanVault(store: FileStore, config: VaultConfig): Promise<
 			else groups.set(key, { salt: toBase64(salt), iterations, count: 1, example: path });
 		} catch (e) {
 			if (!(e instanceof StillCryptError)) throw e;
-			fileProblems.push(e.code === 'UNSUPPORTED_VERSION' ? { kind: 'unsupported-version', path } : { kind: 'damaged-header', path });
+			// The file's marker says it is StillCrypt's, so an unknown format version or cipher suite means a newer StillCrypt.
+			const newer = e.code === 'UNSUPPORTED_VERSION' || e.code === 'UNSUPPORTED_SUITE';
+			fileProblems.push(newer ? { kind: 'unsupported-version', path } : { kind: 'damaged-header', path });
 		}
 	}
 

@@ -1,17 +1,20 @@
 /**
- * The StillCrypt side panel (design section 13; the approved M4 mockup, without its M4b sections). It only
+ * The StillCrypt side panel (design section 13; the approved mockup, with the M4b decisions). It only
  * draws: what to show comes from status.ts and notices.ts, and every action goes through the session. After
  * every action the vault is scanned again, so the panel never takes its state from an outcome.
  */
 import { ItemView, Notice, setIcon, type WorkspaceLeaf } from 'obsidian';
+import { isValidPattern } from '../core/config/config';
+import type { VaultSettings } from '../core/ops/settings';
 import type { ProgressEvent } from '../core/txn/engine';
-import { describeError } from './messages';
+import { shouldIdleLock } from './idle';
+import { describeError, STALE_KEY } from './messages';
 import { guardOpenFiles } from './note-guard';
 import { Dismissals, noticesFor, type Notice as Card } from './notices';
-import { rememberConfig } from './plugin-data';
+import { isIdleMinutes, rememberConfig, type PluginData } from './plugin-data';
 import { describeProgress, progressFraction } from './progress';
-import type { MainOutcome, OpName, RecoveryOutcome } from './session';
-import type { VaultStatus } from './status';
+import type { FormInput, MainOutcome, OpName, RecoveryOutcome } from './session';
+import type { PanelState, VaultStatus } from './status';
 import type StillCryptPlugin from './main';
 
 export const VIEW_TYPE = 'stillcrypt-panel';
@@ -20,10 +23,34 @@ const files = (n: number) => `${n} ${n === 1 ? 'file' : 'files'}`;
 
 type Busy = { label: string; op: OpName; event: ProgressEvent | null };
 
+const minutes = (n: number) => `${n} ${n === 1 ? 'minute' : 'minutes'}`;
+const PASSWD_HINT = 'At least 12 characters.';
+
+/**
+ * The first pattern line stillcrypt.json would refuse, as the panel's message; null when all are fine.
+ * Lines are trimmed and empty ones dropped (design section 13, M4b decisions).
+ */
+export function patternLines(text: string): { patterns: string[]; problem: string | null } {
+	const patterns = text
+		.split('\n')
+		.map((l) => l.trim())
+		.filter((l) => l !== '');
+	const i = patterns.findIndex((p) => !isValidPattern(p));
+	if (i < 0) return { patterns, problem: null };
+	return {
+		patterns,
+		problem: `Not saved: line ${i + 1} (${patterns[i]}) must be relative to the vault, without "\\" or "..", and not start with "!". Use "Only these patterns" instead of "!".`,
+	};
+}
+
 export class PanelView extends ItemView {
 	private status: VaultStatus | null = null;
 	private error = '';
 	private busy: Busy | null = null;
+	/** A settings save is running: short, so it shows no progress, but it blocks every other action. */
+	private saving = false;
+	/** Patterns typed but refused, kept in the box until they are fixed or saved. */
+	private patternsDraft: string | null = null;
 	private readonly dismissals = new Dismissals();
 
 	private stateEl!: HTMLElement;
@@ -32,8 +59,10 @@ export class PanelView extends ItemView {
 	private cardsEl!: HTMLElement;
 	private formEl!: HTMLElement;
 	private infoEl!: HTMLElement;
+	private passwordWrap!: HTMLElement;
 	private passwordLabel!: HTMLElement;
 	private passwordEl!: HTMLInputElement;
+	private rememberedEl!: HTMLElement;
 	private errorEl!: HTMLElement;
 	private confirmWrap!: HTMLElement;
 	private confirmEl!: HTMLInputElement;
@@ -46,6 +75,32 @@ export class PanelView extends ItemView {
 	private fillEl!: HTMLElement;
 	private fileEl!: HTMLElement;
 	private footnoteEl!: HTMLElement;
+
+	private vaultEl!: HTMLDetailsElement;
+	private vaultSubEl!: HTMLElement;
+	private vaultLockedEl!: HTMLElement;
+	private vaultFields!: HTMLFieldSetElement;
+	private linksEl!: HTMLInputElement;
+	private tagsEl!: HTMLInputElement;
+	private attachmentsEl!: HTMLInputElement;
+	private modeEl!: HTMLSelectElement;
+	private patternsEl!: HTMLTextAreaElement;
+	private vaultMsgEl!: HTMLElement;
+
+	private deviceEl!: HTMLDetailsElement;
+	private rememberEl!: HTMLInputElement;
+	private idleEl!: HTMLInputElement;
+	private idleMinutesEl!: HTMLInputElement;
+	private idleWaitEl!: HTMLElement;
+
+	private passwdEl!: HTMLDetailsElement;
+	private passwdWarnEl!: HTMLElement;
+	private passwdWarnTextEl!: HTMLElement;
+	private passwdFields!: HTMLFieldSetElement;
+	private cpCurrentEl!: HTMLInputElement;
+	private cpNewEl!: HTMLInputElement;
+	private cpConfirmEl!: HTMLInputElement;
+	private cpMsgEl!: HTMLElement;
 
 	constructor(
 		leaf: WorkspaceLeaf,
@@ -77,6 +132,7 @@ export class PanelView extends ItemView {
 		if (!session || this.busy || session.busy) return this.render();
 		try {
 			this.status = await session.status();
+			if (session.noteSalt(this.status.salt)) this.error = STALE_KEY;
 			const next = rememberConfig(this.plugin.settings, this.status);
 			if (next) await this.plugin.saveSettings(next);
 		} catch (e) {
@@ -109,10 +165,14 @@ export class PanelView extends ItemView {
 			cls: 'stillcrypt-hint',
 			text: "Enter the vault's password to lock, or a new password to lock with that one instead. A new password encrypts every file again.",
 		});
-		this.passwordLabel = this.formEl.createEl('label', { cls: 'stillcrypt-label', text: 'Password' });
-		this.passwordEl = this.formEl.createEl('input', { cls: 'stillcrypt-password', type: 'password', attr: { autocomplete: 'off' } });
+		this.passwordWrap = this.formEl.createDiv();
+		this.passwordLabel = this.passwordWrap.createEl('label', { cls: 'stillcrypt-label', text: 'Password' });
+		this.passwordEl = this.passwordWrap.createEl('input', { cls: 'stillcrypt-password', type: 'password', attr: { autocomplete: 'off' } });
 		this.passwordLabel.setAttr('for', 'stillcrypt-password');
 		this.passwordEl.id = 'stillcrypt-password';
+		this.rememberedEl = this.formEl.createDiv({ cls: 'stillcrypt-remembered' });
+		this.rememberedEl.createSpan({ text: 'Password remembered until Obsidian closes.' });
+		const forget = this.rememberedEl.createEl('button', { cls: 'stillcrypt-forget', text: 'Forget it' });
 		this.errorEl = this.formEl.createDiv({ cls: 'stillcrypt-error' });
 		this.confirmWrap = this.formEl.createDiv();
 		this.confirmWrap.createEl('label', { cls: 'stillcrypt-label', text: 'Confirm password', attr: { for: 'stillcrypt-confirm' } });
@@ -134,6 +194,14 @@ export class PanelView extends ItemView {
 		this.fileEl = this.progressEl.createDiv({ cls: 'stillcrypt-hint' });
 		this.footnoteEl = this.progressEl.createDiv({ cls: 'stillcrypt-hint' });
 		const cancel = this.progressEl.createEl('button', { cls: 'stillcrypt-cancel', text: 'Cancel' });
+
+		this.buildVaultSettings(root);
+		this.buildDeviceSettings(root);
+		this.buildPasswd(root);
+		this.registerDomEvent(forget, 'click', () => {
+			this.plugin.session?.forget();
+			this.render();
+		});
 
 		this.registerDomEvent(this.mainEl, 'click', () => void this.onMain());
 		this.registerDomEvent(skip, 'click', () => void this.onRecovery('skip'));
@@ -187,10 +255,13 @@ export class PanelView extends ItemView {
 			for (const n of this.dismissals.visible(notices, conflict ? 'recovering' : s.state)) this.drawCard(n);
 		}
 
-		// Form.
+		// Form. With the keys remembered there is nothing to type; setup and recovery still ask.
+		const useKey = session.keyHeld && !conflict && !recovering && (s?.state === 'unlocked' || s?.state === 'locked' || s?.state === 'mixed');
 		const showForm = !this.busy && recovery !== 'running';
 		this.formEl.toggleClass('stillcrypt-hidden', !showForm);
-		this.infoEl.toggleClass('stillcrypt-hidden', !(s?.state === 'unlocked' && !pending && !conflict));
+		this.passwordWrap.toggleClass('stillcrypt-hidden', useKey);
+		this.rememberedEl.toggleClass('stillcrypt-hidden', !useKey);
+		this.infoEl.toggleClass('stillcrypt-hidden', !(s?.state === 'unlocked' && !pending && !conflict && !useKey));
 		this.passwordLabel.setText(setup ? 'New password' : 'Password');
 		this.confirmWrap.toggleClass('stillcrypt-hidden', !(setup || pending) || conflict);
 		this.confirmHint.toggleClass('stillcrypt-hidden', !setup);
@@ -205,10 +276,258 @@ export class PanelView extends ItemView {
 		else if (pending) main = 'Lock with the new password';
 		else if (s?.state === 'locked') main = 'Unlock';
 		this.mainEl.setText(main);
-		this.mainEl.disabled = !s || s.state === 'broken-config';
+		this.mainEl.disabled = !s || s.state === 'broken-config' || this.saving;
 
 		// Progress.
 		this.progressEl.toggleClass('stillcrypt-hidden', !this.busy);
+		this.renderProgress();
+
+		this.renderVaultSettings(s, conflict || recovering);
+		this.renderDeviceSettings();
+		this.renderPasswd(s, conflict || recovering);
+	}
+
+	/** An action is running: an operation, or a settings save. */
+	private get blocked(): boolean {
+		return this.busy !== null || this.saving || this.plugin.session?.busy === true;
+	}
+
+	/** Sets a control's value only when nobody is typing in it, so a refresh never eats what's being typed. */
+	private setIfIdle(el: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement, apply: () => void): void {
+		// While a save runs, the controls show what was just chosen; the refresh after it shows what was saved.
+		if (el.ownerDocument.activeElement !== el && !this.saving) apply();
+	}
+
+	private toggleRow(parent: HTMLElement, cls: string, title: string, hint: string): HTMLInputElement {
+		const row = parent.createEl('label', { cls: 'stillcrypt-row' });
+		const words = row.createDiv({ cls: 'stillcrypt-row-text' });
+		words.createDiv({ text: title });
+		words.createDiv({ cls: 'stillcrypt-hint', text: hint });
+		return row.createEl('input', { cls: cls, type: 'checkbox' });
+	}
+
+	private section(root: HTMLElement, cls: string, title: string): { details: HTMLDetailsElement; sub: HTMLElement } {
+		const details = root.createEl('details', { cls: `stillcrypt-section stillcrypt-${cls}` });
+		const summary = details.createEl('summary', { text: title });
+		return { details, sub: summary.createSpan({ cls: 'stillcrypt-sub' }) };
+	}
+
+	private staticCard(parent: HTMLElement, id: string, tone: Card['tone'], title: string, text: string): { card: HTMLElement; p: HTMLElement } {
+		const card = parent.createDiv({ cls: `stillcrypt-card stillcrypt-card-${tone}`, attr: { 'data-notice': id } });
+		card.createDiv({ cls: 'stillcrypt-card-icon', text: tone === 'info' ? 'i' : '!' });
+		const body = card.createDiv();
+		body.createSpan({ cls: 'stillcrypt-card-title', text: title });
+		return { card, p: body.createEl('p', { text }) };
+	}
+
+	private buildVaultSettings(root: HTMLElement): void {
+		const { details, sub } = this.section(root, 'vault-settings', 'This vault');
+		this.vaultEl = details;
+		this.vaultSubEl = sub;
+		this.vaultLockedEl = this.staticCard(
+			details,
+			'vault-locked',
+			'info',
+			'Unlock to change these',
+			'Locked files keep the settings they were locked with, so changes only take effect at a lock after an unlock.',
+		).card;
+		const f = (this.vaultFields = details.createEl('fieldset', { cls: 'stillcrypt-vault-fields' }));
+		this.linksEl = this.toggleRow(f, 'stillcrypt-links', 'Keep backlinks working', "Lists each locked note's links in plaintext under it, so the graph and backlinks keep working.");
+		this.tagsEl = this.toggleRow(f, 'stillcrypt-tags', 'Keep tags working', "Lists each locked note's tags in plaintext too.");
+		this.attachmentsEl = this.toggleRow(
+			f,
+			'stillcrypt-attachments',
+			'Encrypt attachments',
+			'Also encrypts every non-Markdown file in scope: images, PDFs, canvases. They show as broken while locked.',
+		);
+		f.createEl('label', { cls: 'stillcrypt-label', text: 'What gets encrypted', attr: { for: 'stillcrypt-mode' } });
+		this.modeEl = f.createEl('select', { cls: 'dropdown stillcrypt-mode' });
+		this.modeEl.id = 'stillcrypt-mode';
+		this.modeEl.createEl('option', { value: 'exclude', text: 'Everything except these patterns' });
+		this.modeEl.createEl('option', { value: 'include', text: 'Only these patterns' });
+		f.createEl('label', { cls: 'stillcrypt-label', text: 'Patterns, one per line', attr: { for: 'stillcrypt-patterns' } });
+		this.patternsEl = f.createEl('textarea', { cls: 'stillcrypt-patterns' });
+		this.patternsEl.id = 'stillcrypt-patterns';
+		f.createDiv({
+			cls: 'stillcrypt-hint',
+			text: 'Folder names or globs, relative to the vault, such as Public/ or Journal/*.md. Already locked files stay locked until the next unlock.',
+		});
+		this.vaultMsgEl = f.createDiv({ cls: 'stillcrypt-hint stillcrypt-vault-msg' });
+
+		// Each value is read when it changes, not when the save runs: a redraw in between would put it back.
+		const footer = (key: 'links' | 'tags', el: HTMLInputElement) =>
+			this.registerDomEvent(el, 'change', () => {
+				const on = el.checked;
+				void this.saveVault((v) => ({ ...v, footer: { ...v.footer, [key]: on } }));
+			});
+		footer('links', this.linksEl);
+		footer('tags', this.tagsEl);
+		this.registerDomEvent(this.attachmentsEl, 'change', () => {
+			const on = this.attachmentsEl.checked;
+			void this.saveVault((v) => ({ ...v, attachments: on }));
+		});
+		this.registerDomEvent(this.modeEl, 'change', () => {
+			const mode = this.modeEl.value === 'include' ? 'include' : 'exclude';
+			void this.saveVault((v) => ({ ...v, scope: { ...v.scope, mode } }));
+		});
+		this.registerDomEvent(this.patternsEl, 'change', () => {
+			const { patterns, problem } = patternLines(this.patternsEl.value);
+			if (problem) {
+				this.patternsDraft = this.patternsEl.value;
+				this.setVaultMessage(problem, true);
+				return;
+			}
+			this.patternsDraft = null;
+			void this.saveVault((v) => ({ ...v, scope: { ...v.scope, patterns } }));
+		});
+	}
+
+	private setVaultMessage(text: string, bad: boolean): void {
+		this.vaultMsgEl.setText(text);
+		this.vaultMsgEl.toggleClass('stillcrypt-bad', bad);
+	}
+
+	private async saveVault(update: (v: VaultSettings) => VaultSettings): Promise<void> {
+		const session = this.plugin.session;
+		if (!session || this.blocked) return;
+		this.saving = true;
+		this.render();
+		let outcome;
+		try {
+			outcome = await session.saveSettings(update);
+		} finally {
+			this.saving = false;
+		}
+		if (outcome.kind === 'saved') this.setVaultMessage('Saved to stillcrypt.json.', false);
+		else this.setVaultMessage(outcome.message, true);
+		await this.refresh();
+	}
+
+	private renderVaultSettings(s: VaultStatus | null, recovering: boolean): void {
+		const v = s?.settings ?? null;
+		this.vaultEl.toggleClass('stillcrypt-hidden', v === null);
+		if (!s || !v) return;
+		const unlocked = s.state === 'setup' || s.state === 'unlocked';
+		const editable = unlocked && !this.blocked && !recovering;
+		this.vaultSubEl.setText(unlocked ? 'saved in stillcrypt.json, the same on every device' : 'read-only while anything is locked');
+		this.vaultFields.disabled = !editable;
+		this.vaultLockedEl.toggleClass('stillcrypt-hidden', unlocked || this.busy !== null || recovering);
+		this.setIfIdle(this.linksEl, () => (this.linksEl.checked = v.footer.links));
+		this.setIfIdle(this.tagsEl, () => (this.tagsEl.checked = v.footer.tags));
+		this.setIfIdle(this.attachmentsEl, () => (this.attachmentsEl.checked = v.attachments));
+		this.setIfIdle(this.modeEl, () => (this.modeEl.value = v.scope.mode));
+		this.setIfIdle(this.patternsEl, () => (this.patternsEl.value = this.patternsDraft ?? v.scope.patterns.join('\n')));
+	}
+
+	private buildDeviceSettings(root: HTMLElement): void {
+		const { details, sub } = this.section(root, 'device-settings', 'This device');
+		this.deviceEl = details;
+		sub.setText('not shared');
+		this.rememberEl = this.toggleRow(details, 'stillcrypt-remember', 'Remember until Obsidian closes', "Keeps the key in memory so you aren't asked again until Obsidian quits.");
+		this.idleEl = this.toggleRow(
+			details,
+			'stillcrypt-idle',
+			'Lock after idle time',
+			'Locks after this many minutes with no keyboard or mouse use in Obsidian. Needs "Remember".',
+		);
+		const row = details.createDiv({ cls: 'stillcrypt-inline' });
+		this.idleMinutesEl = row.createEl('input', { cls: 'stillcrypt-idle-minutes', type: 'number', attr: { min: '1', max: '1440', step: '1' } });
+		row.createSpan({ cls: 'stillcrypt-hint', text: 'minutes' });
+		this.idleWaitEl = details.createDiv({
+			cls: 'stillcrypt-hint stillcrypt-idle-wait',
+			text: 'Idle lock starts once the password is remembered: lock or unlock with it once.',
+		});
+
+		this.registerDomEvent(this.rememberEl, 'change', () => {
+			const on = this.rememberEl.checked;
+			const settings = this.plugin.settings;
+			if (this.plugin.session) this.plugin.session.remember = on;
+			void this.saveDevice({ ...settings, remember: on, idleLock: on && settings.idleLock });
+		});
+		this.registerDomEvent(this.idleEl, 'change', () => void this.saveDevice({ ...this.plugin.settings, idleLock: this.idleEl.checked }));
+		this.registerDomEvent(this.idleMinutesEl, 'change', () => {
+			const n = Number(this.idleMinutesEl.value);
+			if (isIdleMinutes(n)) void this.saveDevice({ ...this.plugin.settings, idleMinutes: n });
+			else this.idleMinutesEl.value = String(this.plugin.settings.idleMinutes);
+		});
+	}
+
+	private async saveDevice(next: PluginData): Promise<void> {
+		await this.plugin.saveSettings(next);
+		this.render();
+	}
+
+	private renderDeviceSettings(): void {
+		const d = this.plugin.settings;
+		const session = this.plugin.session;
+		this.rememberEl.checked = d.remember;
+		this.idleEl.checked = d.idleLock;
+		this.idleEl.disabled = !d.remember;
+		this.idleMinutesEl.disabled = !d.idleLock;
+		this.setIfIdle(this.idleMinutesEl, () => (this.idleMinutesEl.value = String(d.idleMinutes)));
+		this.idleWaitEl.toggleClass('stillcrypt-hidden', !(d.remember && d.idleLock && !session?.keyHeld));
+	}
+
+	private buildPasswd(root: HTMLElement): void {
+		const { details } = this.section(root, 'passwd', 'Change password');
+		this.passwdEl = details;
+		const warn = this.staticCard(details, 'passwd-warn', 'warn', 'Every locked file will be re-encrypted', '');
+		this.passwdWarnEl = warn.card;
+		this.passwdWarnTextEl = warn.p;
+		const f = (this.passwdFields = details.createEl('fieldset', { cls: 'stillcrypt-passwd-fields' }));
+		const field = (cls: string, label: string) => {
+			f.createEl('label', { cls: 'stillcrypt-label', text: label, attr: { for: cls } });
+			const input = f.createEl('input', { cls, type: 'password', attr: { autocomplete: 'off' } });
+			input.id = cls;
+			this.registerDomEvent(input, 'keydown', (e) => {
+				if (e.key === 'Enter') void this.onPasswd();
+			});
+			return input;
+		};
+		this.cpCurrentEl = field('stillcrypt-cp-current', 'Current password');
+		this.cpNewEl = field('stillcrypt-cp-new', 'New password');
+		this.cpConfirmEl = field('stillcrypt-cp-confirm', 'Confirm new password');
+		this.cpMsgEl = f.createDiv({ cls: 'stillcrypt-hint stillcrypt-cp-msg', text: PASSWD_HINT });
+		const go = f.createEl('button', { cls: 'mod-cta stillcrypt-cp-go', text: 'Change password' });
+		this.registerDomEvent(go, 'click', () => void this.onPasswd());
+	}
+
+	private renderPasswd(s: VaultStatus | null, recovering: boolean): void {
+		// Hidden until the vault has a password (design section 13).
+		const hidden = !s || s.state === 'setup' || s.state === 'broken-config' || s.state === 'recovering' || recovering;
+		this.passwdEl.toggleClass('stillcrypt-hidden', hidden);
+		if (!s || hidden) return;
+		const n = s.encrypted;
+		this.passwdWarnEl.toggleClass('stillcrypt-hidden', n === 0);
+		this.passwdWarnTextEl.setText(
+			n === 1 ? 'The 1 locked file changes once, so your next commit includes it.' : `All ${n} locked files change once, so your next commit includes all of them.`,
+		);
+		this.passwdFields.disabled = this.blocked;
+	}
+
+	private async onPasswd(): Promise<void> {
+		const session = this.plugin.session;
+		if (!session || this.blocked || !this.status) return;
+		const form = { current: this.cpCurrentEl.value, next: this.cpNewEl.value, confirm: this.cpConfirmEl.value };
+		for (const el of [this.cpCurrentEl, this.cpNewEl, this.cpConfirmEl]) el.value = '';
+		this.cpMsgEl.setText(PASSWD_HINT);
+		this.cpMsgEl.removeClass('stillcrypt-bad');
+		this.error = '';
+		this.busy = { label: 'Changing the password...', op: 'passwd', event: null };
+		this.render();
+		const outcome = await this.guarded(() => session.changePassword(form, (op, event) => this.onProgress(op, event)));
+		if (outcome.kind === 'changed') {
+			this.cpMsgEl.setText('Password changed.');
+			new Notice(outcome.reencrypted > 0 ? `Password changed. Re-encrypted ${files(outcome.reencrypted)}.` : 'Password changed.');
+		} else {
+			this.cpMsgEl.setText(outcome.message);
+			this.cpMsgEl.addClass('stillcrypt-bad');
+		}
+		await this.refresh();
+	}
+
+	private onProgress(op: OpName, event: ProgressEvent): void {
+		if (this.busy) this.busy = { ...this.busy, op: op === 'recover' ? this.busy.op : op, event };
 		this.renderProgress();
 	}
 
@@ -253,25 +572,45 @@ export class PanelView extends ItemView {
 		const s = this.status;
 		// this.busy is set before the first await below, so a second Enter or click while open notes are still
 		// being saved can't start a second run (session.busy is only set once the session starts).
-		if (!session || this.busy || session.busy || !s) return;
+		if (!session || this.blocked || !s) return;
 		const recovery = this.plugin.recovery;
 		if (recovery !== null && recovery !== 'running') return this.onRecovery({ password: this.passwordEl.value });
 		if (recovery === 'running' || s.state === 'recovering') return this.onRecovery(null);
-
 		const pending = session.pendingNewPassword;
-		const form = { password: this.passwordEl.value, confirm: s.state === 'setup' || pending ? this.confirmEl.value : '' };
-		const unlocking = s.state === 'locked';
+		await this.runMain(s.state, { password: this.passwordEl.value, confirm: s.state === 'setup' || pending ? this.confirmEl.value : '' });
+	}
+
+	/** Lock or unlock as the main button does; the caller has checked that nothing is running. */
+	private async runMain(state: PanelState, form: FormInput): Promise<MainOutcome> {
+		const session = this.plugin.session!;
+		const unlocking = state === 'locked';
 		this.error = '';
-		this.busy = { label: unlocking ? 'Unlocking...' : pending ? 'Locking with the new password...' : 'Locking...', op: unlocking ? 'unlock' : 'lock', event: null };
+		this.busy = {
+			label: unlocking ? 'Unlocking...' : session.pendingNewPassword ? 'Locking with the new password...' : 'Locking...',
+			op: unlocking ? 'unlock' : 'lock',
+			event: null,
+		};
 		this.render();
-		const outcome = await this.guarded(() =>
-			session.main(s.state, form, (op, event) => {
-				if (this.busy) this.busy = { ...this.busy, op: op === 'recover' ? this.busy.op : op, event };
-				this.renderProgress();
-			}),
-		);
+		const outcome = await this.guarded(() => session.main(state, form, (op, event) => this.onProgress(op, event)));
 		this.afterMain(outcome);
 		await this.refresh();
+		return outcome;
+	}
+
+	/**
+	 * Lock after idle time (design section 13, M4b decisions): the same lock as the button, with the remembered
+	 * key, re-checked against a fresh status. A refused lock says why in a notice.
+	 */
+	async lockFromIdle(): Promise<void> {
+		await this.refresh();
+		const session = this.plugin.session;
+		const s = this.status;
+		const settings = this.plugin.settings;
+		const check = { settings, keyHeld: session?.keyHeld ?? false, busy: this.blocked, state: s?.state ?? null, recovery: this.plugin.recovery, idleMs: Infinity };
+		if (!session || !s || !shouldIdleLock(check)) return;
+		new Notice(`StillCrypt is locking the vault after ${minutes(settings.idleMinutes)} without use.`);
+		const outcome = await this.runMain(s.state, { password: '', confirm: '' });
+		if (outcome.kind === 'error') new Notice(`StillCrypt could not lock after idle time: ${outcome.message}`);
 	}
 
 	private afterMain(outcome: MainOutcome): void {
@@ -307,7 +646,7 @@ export class PanelView extends ItemView {
 	/** Finishes an interrupted operation: with the password, by leaving conflicts as they are, or plainly. */
 	private async onRecovery(choice: { password: string } | 'skip' | null): Promise<void> {
 		const session = this.plugin.session;
-		if (!session || this.busy || session.busy) return;
+		if (!session || this.blocked) return;
 		this.error = '';
 		this.busy = { label: 'Finishing the interrupted operation...', op: 'recover', event: null };
 		this.render();

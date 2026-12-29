@@ -46,6 +46,28 @@ Tick each line only when you saw what it says.
 - [ ] Delete `stillcrypt.json` while unlocked: the card says it was deleted.
 - [ ] Each card that can be closed stays closed until the vault's state changes; the cards about a new password, a merge conflict, problems or recovery can't be closed.
 
+## Settings
+
+- [ ] On a fresh vault the panel opens by itself the first time the plugin runs, and not on later starts.
+- [ ] While unlocked, turning **Keep backlinks working** off shows "Saved to stillcrypt.json." and shows up in `git diff stillcrypt.json`; turning it back on puts the file back as it was.
+- [ ] A pattern such as `../x` or `!Public` is named with its line ("Not saved: line N ...") and `stillcrypt.json` doesn't change.
+- [ ] With an exclude pattern `Public/**` and a note in `Public/`, a lock leaves that note in plaintext.
+- [ ] While locked, the settings are greyed out with "Unlock to change these".
+
+## Remember and idle lock
+
+- [ ] With **Remember until Obsidian closes** on, after one unlock with the password the field is replaced by "Password remembered until Obsidian closes."; **Lock** and **Unlock** run without asking.
+- [ ] After quitting and restarting Obsidian, the password is asked for again.
+- [ ] **Forget it**, or turning Remember off, brings the field back.
+- [ ] With **Lock after idle time** at 1 minute and the password remembered, leave Obsidian untouched (you can use other apps) for a little over a minute: a notice says it is locking, and the vault locks. Moving the mouse over Obsidian before then keeps it unlocked.
+- [ ] With idle lock on but nothing remembered yet, the hint says idle lock starts once the password is remembered, and nothing locks.
+
+## Change password
+
+- [ ] Hidden in a new vault. While locked, the card says every locked file will be re-encrypted.
+- [ ] With a note open, change the password: open notes are saved and come back, "Password changed." shows, the old password is refused and the new one unlocks.
+- [ ] A wrong current password says "The current password is wrong. Nothing was changed."
+
 ## Obsidian versions
 
 - [ ] On an Obsidian older than `minAppVersion` (or with `minAppVersion` raised in a test copy of the plugin's `manifest.json`), the plugin changes no file, and the panel says which Obsidian it needs.

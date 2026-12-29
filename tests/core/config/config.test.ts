@@ -44,6 +44,16 @@ function rejects(json: unknown, field: string) {
 }
 
 describe('parseConfig', () => {
+	it('a whole-number version above 1 is from a newer StillCrypt, not damaged', () => {
+		expect(() => parse({ ...base(), version: 2 })).toThrow(
+			expect.objectContaining({ code: 'NEWER_CONFIG', message: expect.stringContaining('newer StillCrypt (version 2)') as unknown }),
+		);
+	});
+
+	it('a newer version that also adds a setting is still newer, not an unknown setting', () => {
+		expect(() => parse({ ...base(), version: 2, newOption: true })).toThrow(expect.objectContaining({ code: 'NEWER_CONFIG' }));
+	});
+
 	it('fills in the defaults for a minimal config', () => {
 		expect(parse('{"version":1}')).toEqual(defaultConfig());
 		expect(defaultConfig()).toEqual({
@@ -71,7 +81,9 @@ describe('parseConfig', () => {
 	it.each<[string, () => unknown, string]>([
 		['not JSON', () => '{', 'config'],
 		['an array', () => [], 'config'],
-		['version 2', () => ({ ...base(), version: 2 }), 'version'],
+		['version 0', () => ({ ...base(), version: 0 }), 'version'],
+		['version as a string', () => ({ ...base(), version: '2' }), 'version'],
+		['version 1.5', () => ({ ...base(), version: 1.5 }), 'version'],
 		['a typo key', () => ({ ...base(), atachments: true }), 'atachments'],
 		['an unknown footer key', () => ({ ...base(), footer: { links: true, tags: false, x: 1 } }), 'footer.x'],
 		['kdf without check', () => ({ ...base(), check: undefined }), 'check'],

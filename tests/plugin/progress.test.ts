@@ -61,6 +61,10 @@ describe('describeProgress', () => {
 		expect(describeProgress('recover', e({ phase: 'swap' })).phase).toBe('Replacing');
 	});
 
+	it('says Re-encrypting for a password change', () => {
+		expect(describeProgress('passwd', e({})).phase).toBe('Re-encrypting');
+	});
+
 	it('has no count or file on the closing event', () => {
 		expect(describeProgress('lock', e({ done: 1001, path: '', bytes: 0 }))).toEqual({ phase: 'Encrypting', count: '', file: '' });
 	});

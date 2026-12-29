@@ -91,6 +91,13 @@ describe('stillcrypt status', () => {
 		expect(d.stdout).toContain('Problem: damaged header: fake.md');
 	});
 
+	it('exits 1 on a stillcrypt.json from a newer StillCrypt, as on a bad one', () => {
+		const dir = vault('newerconfig', { 'stillcrypt.json': '{"version":2}', 'a.md': '# A' });
+		const r = run('status', dir);
+		expect(r.status).toBe(1);
+		expect(r.stderr).toContain('stillcrypt.json: stillcrypt.json was written by a newer StillCrypt');
+	});
+
 	it('exits 1 on a bad stillcrypt.json, a missing folder or bad usage', () => {
 		const dir = vault('badconfig', { 'stillcrypt.json': '{"version":1,"atachments":true}', 'a.md': '# A' });
 		const r = run('status', dir);

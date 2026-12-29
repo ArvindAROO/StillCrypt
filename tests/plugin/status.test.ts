@@ -55,9 +55,29 @@ describe('readStatus', () => {
 	});
 
 	it('any other bad stillcrypt.json is a broken config with the reason', async () => {
+		const s = await readStatus(memoryStore({ ...notes, [CONFIG_PATH]: '{"version": 0}' }));
+		expect(s.state).toBe('broken-config');
+		expect(s.brokenConfig).toEqual({ conflict: false, newer: false, reason: 'version: must be 1' });
+	});
+
+	it('a stillcrypt.json from a newer StillCrypt is not called damaged', async () => {
 		const s = await readStatus(memoryStore({ ...notes, [CONFIG_PATH]: '{"version": 2}' }));
 		expect(s.state).toBe('broken-config');
-		expect(s.brokenConfig).toEqual({ conflict: false, reason: 'version: must be 1' });
+		expect(s.brokenConfig).toMatchObject({ conflict: false, newer: true });
+	});
+
+	it('files from a newer StillCrypt are listed apart from other problems', async () => {
+		const s = await readStatus(memoryStore({ ...notes, 'x.md': '```stillcrypt-v2\nAAAA\n```\n' }));
+		expect(s.newerFiles).toEqual(['x.md']);
+		expect(s.problems).toEqual([]);
+	});
+
+	it('reports the vault settings, and none while broken', async () => {
+		const cfg = '{"version":1,"scope":{"mode":"include","patterns":["Private/**"]},"attachments":true,"footer":{"links":false,"tags":true}}';
+		const s = await readStatus(memoryStore({ ...notes, [CONFIG_PATH]: cfg }));
+		expect(s.settings).toEqual({ scope: { mode: 'include', patterns: ['Private/**'] }, attachments: true, footer: { links: false, tags: true } });
+		expect((await readStatus(memoryStore({ ...notes, [CONFIG_PATH]: '{' }))).settings).toBeNull();
+		expect((await readStatus(memoryStore(notes))).settings).toEqual({ scope: { mode: 'exclude', patterns: [] }, attachments: false, footer: { links: true, tags: false } });
 	});
 
 	it('a journal means recovering', async () => {

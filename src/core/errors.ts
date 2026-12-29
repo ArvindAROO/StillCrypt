@@ -8,6 +8,8 @@ export type StillCryptErrorCode =
 	| 'DECRYPT_FAILED'
 	| 'IV_MISMATCH'
 	| 'BAD_CONFIG'
+	| 'NEWER_CONFIG'
+	| 'VAULT_LOCKED'
 	| 'BAD_JOURNAL'
 	| 'WRONG_PASSWORD'
 	| 'NOT_CURRENT_PASSWORD'

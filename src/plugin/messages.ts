@@ -12,6 +12,9 @@ export class PanelError extends Error {
 	}
 }
 
+/** A remembered key that no longer opens the vault (design section 13, M4b decisions). */
+export const STALE_KEY = "The vault's password was changed elsewhere, so the remembered one no longer fits. Enter the password.";
+
 const sentence = (m: string) => {
 	const s = m.charAt(0).toUpperCase() + m.slice(1);
 	return /[.!?]$/.test(s) ? s : `${s}.`;
@@ -35,6 +38,8 @@ export function describeError(e: unknown, cancelReason: 'user' | 'edited' | null
 				return `These files changed while StillCrypt was working, so nothing was changed; try again: ${e.paths.join(', ')}`;
 			case 'READ_ONLY':
 				return `These files are read-only, so nothing was changed: ${e.paths.join(', ')}`;
+			case 'VAULT_LOCKED':
+				return 'Unlock the vault to change these.';
 			case 'BUSY':
 				return 'Another StillCrypt operation is running, perhaps from the command line. Try again when it finishes.';
 			default:

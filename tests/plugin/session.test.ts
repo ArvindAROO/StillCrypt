@@ -5,6 +5,7 @@ import { unlockVault } from '../../src/core/ops/unlock';
 import type { ProgressEvent } from '../../src/core/txn/engine';
 import { COMMITTED_PATH } from '../../src/core/txn/paths';
 import { isLocked } from '../../src/core/format/container';
+import { STALE_KEY } from '../../src/plugin/messages';
 import { VaultSession, type FormInput, type OpName } from '../../src/plugin/session';
 import { readStatus } from '../../src/plugin/status';
 import { memoryStore, type MemoryStore } from '../helpers/memory-store';
@@ -235,5 +236,151 @@ describe('VaultSession: recovery', () => {
 
 	it('nothing to recover is nothing', async () => {
 		expect(await new VaultSession(memoryStore(notes), host).recoverAtStartup()).toEqual({ kind: 'nothing' });
+	});
+});
+
+describe('VaultSession: Remember, change password and settings (M4b)', () => {
+	const config = (store: MemoryStore) => JSON.parse(text(store, 'stillcrypt.json')!) as { kdf: { salt: string }; attachments: boolean };
+	const kdfSalt = (store: MemoryStore) => config(store).kdf.salt;
+	const encrypted = (store: MemoryStore) => ['a.md', 'B.md'].every((p) => isLocked(p, store.files()[p]!));
+
+	it('remembers after unlock, then locks without a password', async () => {
+		const store = memoryStore(notes);
+		await lockVault(ctx(store), ask(PASSWORD));
+		const s = new VaultSession(store, host);
+		s.remember = true;
+		expect(await s.main('locked', form(PASSWORD), quiet)).toMatchObject({ kind: 'unlocked' });
+		expect(s.keyHeld).toBe(true);
+		expect(await s.main('unlocked', form(''), quiet)).toMatchObject({ kind: 'locked', encrypted: 2 });
+		expect(encrypted(store)).toBe(true);
+		expect(await s.main('locked', form(''), quiet)).toMatchObject({ kind: 'unlocked' });
+	});
+
+	it('does not remember when Remember is off', async () => {
+		const store = memoryStore(notes);
+		await lockVault(ctx(store), ask(PASSWORD));
+		const s = new VaultSession(store, host);
+		await s.main('locked', form(PASSWORD), quiet);
+		expect(s.keyHeld).toBe(false);
+		expect(await s.main('unlocked', form(''), quiet)).toEqual({ kind: 'error', message: 'Enter a password.' });
+	});
+
+	it('stale key: says so, forgets it and changes nothing', async () => {
+		const store = memoryStore(notes);
+		await lockVault(ctx(store), ask(PASSWORD));
+		const s = new VaultSession(store, host);
+		s.remember = true;
+		await s.main('locked', form(PASSWORD), quiet);
+		await lockVault(ctx(store), ask(PASSWORD));
+		await changePassword(ctx(store), () => Promise.resolve(PASSWORD), () => Promise.resolve(OTHER));
+		const before = snapshot(store);
+		expect(await s.main('locked', form(''), quiet)).toEqual({ kind: 'error', message: STALE_KEY });
+		expect(s.keyHeld).toBe(false);
+		expect(snapshot(store)).toEqual(before);
+	});
+
+	it('turning remember off forgets', async () => {
+		const s = new VaultSession(await lockedThenUnlocked(), host);
+		s.remember = true;
+		await s.main('unlocked', form(PASSWORD), quiet);
+		expect(s.keyHeld).toBe(true);
+		s.remember = false;
+		expect(s.keyHeld).toBe(false);
+	});
+
+	it('noteSalt drops a key for another salt, keeps it for the same or an unknown one', async () => {
+		const store = await lockedThenUnlocked();
+		const s = new VaultSession(store, host);
+		s.remember = true;
+		await s.main('unlocked', form(PASSWORD), quiet);
+		expect(s.noteSalt(kdfSalt(store))).toBe(false);
+		expect(s.noteSalt(null)).toBe(false);
+		expect(s.keyHeld).toBe(true);
+		// True only when a key was dropped, so the panel can say why the field came back.
+		expect(s.noteSalt('AAAAAAAAAAAAAAAAAAAAAA==')).toBe(true);
+		expect(s.keyHeld).toBe(false);
+		expect(s.noteSalt('AAAAAAAAAAAAAAAAAAAAAA==')).toBe(false);
+	});
+
+	it('forget() drops the key', async () => {
+		const s = new VaultSession(await lockedThenUnlocked(), host);
+		s.remember = true;
+		await s.main('unlocked', form(PASSWORD), quiet);
+		s.forget();
+		expect(s.keyHeld).toBe(false);
+	});
+
+	it('after change password the held key is the new one', async () => {
+		const store = memoryStore(notes);
+		await lockVault(ctx(store), ask(PASSWORD));
+		const s = new VaultSession(store, host);
+		s.remember = true;
+		await s.main('locked', form(PASSWORD), quiet);
+		await s.main('unlocked', form(''), quiet);
+		expect(await s.changePassword({ current: PASSWORD, next: OTHER, confirm: OTHER }, quiet)).toEqual({ kind: 'changed', reencrypted: 2 });
+		expect(await s.main('locked', form(''), quiet)).toMatchObject({ kind: 'unlocked', decrypted: 2 });
+	});
+
+	it('change password re-encrypts every locked file under a new salt', async () => {
+		const store = memoryStore(notes);
+		await lockVault(ctx(store), ask(PASSWORD));
+		const salt = kdfSalt(store);
+		const seen: OpName[] = [];
+		const r = await new VaultSession(store, host).changePassword({ current: PASSWORD, next: OTHER, confirm: OTHER }, (op) => seen.push(op));
+		expect(r).toEqual({ kind: 'changed', reencrypted: 2 });
+		expect(kdfSalt(store)).not.toBe(salt);
+		expect(seen).toContain('passwd');
+		await unlockVault(ctx(store), ask(OTHER));
+		expect(encrypted(store)).toBe(false);
+	});
+
+	it('change password: what each refusal says, and nothing changes', async () => {
+		const store = memoryStore(notes);
+		await lockVault(ctx(store), ask(PASSWORD));
+		const before = snapshot(store);
+		const s = new VaultSession(store, host);
+		const cases: Array<[{ current: string; next: string; confirm: string }, string]> = [
+			[{ current: '', next: OTHER, confirm: OTHER }, 'Enter the current password.'],
+			[{ current: PASSWORD, next: '', confirm: '' }, 'Enter a new password.'],
+			[{ current: PASSWORD, next: OTHER, confirm: OTHER + 'x' }, 'The two new passwords differ.'],
+			[{ current: OTHER, next: OTHER, confirm: OTHER }, 'The current password is wrong. Nothing was changed.'],
+			[{ current: PASSWORD, next: 'short', confirm: 'short' }, 'The new password needs at least 12 characters.'],
+		];
+		for (const [f, message] of cases) expect(await s.changePassword(f, quiet)).toEqual({ kind: 'error', message });
+		expect(snapshot(store)).toEqual(before);
+	});
+
+	it('change password waits for an interrupted operation to be finished first', async () => {
+		const store = await crashedLock();
+		store.put('a.md', '# A, edited after the crash\n');
+		expect(await new VaultSession(store, dead).changePassword({ current: PASSWORD, next: OTHER, confirm: OTHER }, quiet)).toEqual({
+			kind: 'error',
+			message: 'An interrupted operation needs finishing first.',
+		});
+	});
+
+	it('saves settings while unlocked', async () => {
+		const store = await lockedThenUnlocked();
+		const r = await new VaultSession(store, host).saveSettings((v) => ({ ...v, attachments: true }));
+		expect(r).toEqual({ kind: 'saved', written: true });
+		expect(config(store).attachments).toBe(true);
+	});
+
+	it('save refused while busy', async () => {
+		const store = memoryStore(notes);
+		await lockVault(ctx(store), ask(PASSWORD));
+		const s = new VaultSession(store, host);
+		const running = s.main('locked', form(PASSWORD), quiet);
+		expect(await s.saveSettings((v) => v)).toEqual({ kind: 'error', message: 'StillCrypt is already working; wait for it to finish.' });
+		await running;
+	});
+
+	it('save while locked says to unlock', async () => {
+		const store = memoryStore(notes);
+		await lockVault(ctx(store), ask(PASSWORD));
+		expect(await new VaultSession(store, host).saveSettings((v) => ({ ...v, attachments: true }))).toEqual({
+			kind: 'error',
+			message: 'Unlock the vault to change these.',
+		});
 	});
 });
