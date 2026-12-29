@@ -15,6 +15,8 @@ export interface LockResult {
 	tooLarge: string[];
 	/** True when the vault was locked under a confirmed new password (design section 6). */
 	newPassword: boolean;
+	/** True when this lock set the vault's first password. */
+	setup: boolean;
 }
 
 export interface LockOptions {
@@ -25,7 +27,7 @@ export interface LockOptions {
 export async function lockVault(ctx: OpContext, ask: AskPassword, options: LockOptions = {}): Promise<LockResult> {
 	return withVault(ctx, async ({ config, configStat, scan }) => {
 		const tooLarge = scan.tooLarge.map((f) => f.path);
-		if (scan.toEncrypt.length === 0 && config.kdf && config.check) return { encrypted: 0, tooLarge, newPassword: false };
+		if (scan.toEncrypt.length === 0 && config.kdf && config.check) return { encrypted: 0, tooLarge, newPassword: false, setup: false };
 
 		const v = await openVault(ctx.store, config, scan, ask, options.confirmNewPassword ?? declineNewPassword);
 		const changes: Change[] = scan.toEncrypt.map((f) => ({
@@ -43,6 +45,6 @@ export async function lockVault(ctx: OpContext, ask: AskPassword, options: LockO
 		}));
 		if (configOutdated(config, v.kdf, v.check)) changes.push(configChange(configStat, { ...config, kdf: v.kdf, check: v.check }));
 		await runTransaction(ctx.store, 'lock', v, changes, ctx);
-		return { encrypted: scan.toEncrypt.length, tooLarge, newPassword: v.newPassword };
+		return { encrypted: scan.toEncrypt.length, tooLarge, newPassword: v.newPassword, setup: v.setup };
 	});
 }

@@ -8,6 +8,8 @@ import { decryptFile, readKdfParams } from '../../src/core/file-codec';
 import { utf8Decode } from '../../src/core/format/bytes';
 import { isLocked } from '../../src/core/format/container';
 import { buildFooter } from '../../src/core/footer/footer';
+import { ensureGitignored } from '../../src/core/txn/gitignore';
+import { nodeFileStore } from '../../src/node/fs-store';
 
 const SAMPLE_PASSWORD = 'stillcrypt sample password';
 let root: string;
@@ -128,6 +130,11 @@ describe('sample vault generator', () => {
 		expect(existsSync(join(a, '.stillcrypt'))).toBe(false);
 		expect(existsSync(join(a, 'M0 checks/Swap target.md'))).toBe(true);
 		expect(readFileSync(join(a, 'README.md'), 'utf8')).toContain('mkdir -p .stillcrypt/staging');
+	});
+
+	it('ships the .gitignore StillCrypt would write, so locking it changes nothing in Git', async () => {
+		expect(readFileSync(join(a, '.gitignore'), 'utf8')).toBe('.stillcrypt/\n');
+		expect(await ensureGitignored(nodeFileStore(a))).toBe(false);
 	});
 
 	it('the repo does not track a .stillcrypt/ folder in the sample vault', () => {

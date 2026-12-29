@@ -23,9 +23,47 @@ export interface Change {
 	verify(staged: Uint8Array, beforeFp: Uint8Array | null): Promise<void>;
 }
 
+/**
+ * Sent before each file of a phase, and once when the phase ends (done === total, path ''). Sizes are as
+ * planned (the original's), so the panel can weigh its bar by bytes (design section 13).
+ */
+export interface ProgressEvent {
+	phase: 'stage' | 'verify' | 'swap';
+	/** Files finished in this phase. */
+	done: number;
+	total: number;
+	/** The file about to be worked on; '' on the closing event of a phase. */
+	path: string;
+	/** That file's planned size: the original's, 0 for a file being created. */
+	bytes: number;
+	/** Planned bytes of the files finished in this phase. */
+	bytesDone: number;
+	/** Planned bytes of every change. */
+	bytesTotal: number;
+}
+
 export interface TxnOptions {
 	signal?: AbortSignal;
-	onProgress?: (phase: 'stage' | 'verify' | 'swap', done: number, total: number) => void;
+	onProgress?: (e: ProgressEvent) => void;
+}
+
+/** Emits one phase's events around `step`, which runs once per file. */
+async function phased(
+	phase: ProgressEvent['phase'],
+	files: ReadonlyArray<{ path: string; bytes: number }>,
+	onProgress: TxnOptions['onProgress'],
+	step: (i: number) => Promise<void>,
+): Promise<void> {
+	const total = files.length;
+	const bytesTotal = files.reduce((t, f) => t + f.bytes, 0);
+	let bytesDone = 0;
+	for (let i = 0; i < total; i++) {
+		const f = files[i]!;
+		onProgress?.({ phase, done: i, total, path: f.path, bytes: f.bytes, bytesDone, bytesTotal });
+		await step(i);
+		bytesDone += f.bytes;
+	}
+	onProgress?.({ phase, done: total, total, path: '', bytes: 0, bytesDone, bytesTotal });
 }
 
 /** The key the journal's fingerprints are made with, and how to recognise its password again. */
@@ -49,10 +87,10 @@ export function matches(s: FileStat | null, expect: { size: number; mtimeMs: num
 }
 
 const changed = (paths: string[]) =>
-	new StillCryptError('CHANGED', `changed during the operation, so nothing was changed; try again: ${paths.join(', ')}`);
+	new StillCryptError('CHANGED', `changed during the operation, so nothing was changed; try again: ${paths.join(', ')}`, paths);
 
 function withPath(e: unknown, path: string): unknown {
-	if (e instanceof StillCryptError) return new StillCryptError(e.code, `${path}: ${e.message}`);
+	if (e instanceof StillCryptError) return new StillCryptError(e.code, `${path}: ${e.message}`, e.paths);
 	if (e instanceof Error) return Object.assign(new Error(`${path}: ${e.message}`), { cause: e });
 	return e;
 }
@@ -61,7 +99,7 @@ const parentOf = (path: string) => (path.includes('/') ? path.slice(0, path.last
 
 export async function runTransaction(store: FileStore, op: OpKind, fpKeys: TxnKeys, changes: Change[], opts: TxnOptions = {}): Promise<void> {
 	const { signal, onProgress } = opts;
-	const total = changes.length;
+	const planned = changes.map((c) => ({ path: c.path, bytes: c.expect?.size ?? 0 }));
 	if ((await store.exists(JOURNAL_PATH)) || (await store.exists(STAGING_DIR))) {
 		throw new StillCryptError('RECOVERY_NEEDED', 'an earlier operation did not finish; run recovery first');
 	}
@@ -78,7 +116,7 @@ export async function runTransaction(store: FileStore, op: OpKind, fpKeys: TxnKe
 	}
 	if (moved.length > 0) throw changed(moved);
 	if (readOnly.length > 0) {
-		throw new StillCryptError('READ_ONLY', `read-only, so nothing was changed; make them writable and try again: ${readOnly.join(', ')}`);
+		throw new StillCryptError('READ_ONLY', `read-only, so nothing was changed; make them writable and try again: ${readOnly.join(', ')}`, readOnly);
 	}
 
 	const journal: Journal = { version: 1, op, kdf: fpKeys.kdf, check: fpKeys.check, entries: [] };
@@ -87,7 +125,7 @@ export async function runTransaction(store: FileStore, op: OpKind, fpKeys: TxnKe
 		await writeAtomic(store, JOURNAL_PATH, serializeJournal(journal));
 
 		const entries: JournalEntry[] = [];
-		for (let i = 0; i < total; i++) {
+		await phased('stage', planned, onProgress, async (i) => {
 			const c = changes[i]!;
 			if (signal?.aborted) throw new StillCryptError('CANCELLED', 'cancelled; nothing was changed');
 			try {
@@ -101,11 +139,10 @@ export async function runTransaction(store: FileStore, op: OpKind, fpKeys: TxnKe
 			} catch (e) {
 				throw withPath(e, c.path);
 			}
-			onProgress?.('stage', i + 1, total);
-		}
+		});
 
 		const moved: string[] = [];
-		for (let i = 0; i < total; i++) {
+		await phased('verify', planned, onProgress, async (i) => {
 			const c = changes[i]!;
 			const before = entries[i]!.before;
 			if (signal?.aborted) throw new StillCryptError('CANCELLED', 'cancelled; nothing was changed');
@@ -117,8 +154,7 @@ export async function runTransaction(store: FileStore, op: OpKind, fpKeys: TxnKe
 			const s = await store.stat(c.path);
 			if (!matches(s, c.expect)) moved.push(c.path);
 			else if (before && !sameFp(await fingerprint(fpKeys.keys, await store.read(c.path)), before.fp)) moved.push(c.path);
-			onProgress?.('verify', i + 1, total);
-		}
+		});
 		if (moved.length > 0) throw changed(moved);
 
 		await writeAtomic(store, JOURNAL_PATH, serializeJournal({ ...journal, entries }));
@@ -134,6 +170,7 @@ export async function runTransaction(store: FileStore, op: OpKind, fpKeys: TxnKe
 			throw new StillCryptError(
 				'RECOVERY_CONFLICT',
 				`changed while being replaced; the operation is half done and needs recovery: ${conflicts.join(', ')}`,
+				conflicts,
 			);
 		}
 		await cleanUp(store, entries);
@@ -157,8 +194,8 @@ export async function rollForward(
 	opts: { onProgress?: TxnOptions['onProgress']; resolve?: (e: JournalEntry) => Promise<boolean> } = {},
 ): Promise<string[]> {
 	const conflicts: string[] = [];
-	const total = journal.entries.length;
-	for (let i = 0; i < total; i++) {
+	const files = journal.entries.map((e) => ({ path: e.path, bytes: e.before?.size ?? 0 }));
+	await phased('swap', files, opts.onProgress, async (i) => {
 		const e = journal.entries[i]!;
 		const staged = stagedPath(e.staged);
 		const ok = matches(await store.stat(e.path), e.before && { size: e.before.size, mtimeMs: e.before.mtimeMs });
@@ -166,8 +203,7 @@ export async function rollForward(
 			if (ok || (opts.resolve && (await opts.resolve(e)))) await store.rename(staged, e.path);
 			else conflicts.push(e.path);
 		} else if (ok) conflicts.push(e.path);
-		opts.onProgress?.('swap', i + 1, total);
-	}
+	});
 	return conflicts;
 }
 

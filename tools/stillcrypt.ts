@@ -160,7 +160,7 @@ async function operate(command: 'lock' | 'unlock' | 'passwd', vault: string, fro
 			throw new CliExit(
 				4,
 				`${e.message}\nRun "stillcrypt recover" to finish it: it can check those files with your password, ` +
-					'and "stillcrypt recover --skip-conflicts" leaves them as they are (not after a password change).',
+					'and "stillcrypt recover --skip-conflicts" leaves them as they are (not after a password change, and never for stillcrypt.json).',
 			);
 		}
 		throw e;
@@ -197,9 +197,10 @@ async function operate(command: 'lock' | 'unlock' | 'passwd', vault: string, fro
 			}
 			throw e;
 		}
-		out.push(`Locked ${files(r.encrypted)}.`);
+		if (r.setup && r.encrypted === 0) out.push('Password set; nothing to encrypt yet.');
+		else out.push(`Locked ${files(r.encrypted)}.`);
 		if (r.newPassword) out.push('New password set: every file is encrypted under it, and other devices need it after they pull.');
-		else if (newPassword && r.encrypted === 0) out.push('Nothing to encrypt, so the password was not changed (use stillcrypt passwd).');
+		else if (newPassword && !r.setup && r.encrypted === 0) out.push('Nothing to encrypt, so the password was not changed (use stillcrypt passwd).');
 		if (r.tooLarge.length > 0) {
 			out.push(`Too large to encrypt, left as plaintext (over 100 MiB): ${files(r.tooLarge.length)}`);
 			for (const p of r.tooLarge) out.push(`too-big  ${p}`);

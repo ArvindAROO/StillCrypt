@@ -30,7 +30,10 @@ const context = await esbuild.context({
 		// @lezer/common and @lezer/highlight are bundled, not taken from Obsidian: the footer
 		// parser is pinned so an Obsidian update cannot change footer bytes (design section 8).
 		'@lezer/lr',
+		// Node's built-ins, plain and as node:fs and so on: the plugin reaches the vault folder through them
+		// (desktop only), and Obsidian's Electron provides them.
 		...builtinModules,
+		...builtinModules.map((m) => `node:${m}`),
 	],
 	format: 'cjs',
 	target: 'es2021',

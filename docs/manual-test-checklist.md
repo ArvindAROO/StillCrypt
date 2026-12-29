@@ -1,0 +1,56 @@
+# Manual test checklist
+
+The same ground as the end-to-end tests (`tests/e2e/specs/`), checked by hand in Obsidian. Use it before a release, after an Obsidian update, or whenever the automated tests can't run. Kept alongside them by the owner's decision (2026-12-29).
+
+**Set up.** Copy `tests/e2e/vaults/basic/` to a new folder outside the repo, and open it with **Open folder as vault**. In Settings, Community plugins, turn on StillCrypt (build it first with `npm run build`, and copy `main.js`, `manifest.json` and `styles.css` into the vault's `.obsidian/plugins/stillcrypt/`). In Settings, Files and links, turn on **Automatically update internal links**. Never use a vault you care about.
+
+Tick each line only when you saw what it says.
+
+## Setup, lock and unlock
+
+- [ ] The lock icon in the ribbon opens the panel; so does **StillCrypt: Open panel** in the command palette.
+- [ ] A new vault says "Not set up", with two password fields and **Set password and lock**.
+- [ ] A password under 12 characters, or two that differ, is refused with a message, and no file changes.
+- [ ] Setting a password locks the vault: the panel says "Locked", and each note opens as a `stillcrypt-v1` block with a footer of links. `stillcrypt.json` is at the vault's root.
+- [ ] While locked, the graph shows the same links as before locking (Alice, Project X and the daily note joined).
+- [ ] **Unlock** with the password gives every note back exactly as it was (compare with the fixture in the repo).
+- [ ] A notice says how many files were locked or unlocked.
+
+## Wrong and new passwords
+
+- [ ] While locked, a wrong password says "Wrong password. Nothing was changed." and the notes stay locked.
+- [ ] While unlocked, a different password shows the card "This isn't the vault's current password." and a confirm field; nothing changes yet.
+- [ ] A confirmation that differs says "The two passwords differ." and changes nothing.
+- [ ] Typing in the password field again takes the card away.
+- [ ] The matching confirmation locks with the new password; afterwards the old password is refused and the new one unlocks.
+
+## Open notes
+
+- [ ] With `Project X.md` open, type a line and click **Lock** at once: the vault locks (it is not cancelled), the tab shows the note again, and after unlocking the line is there.
+- [ ] Editing a note while a lock runs (try a vault with many or large notes) cancels it, says so, and leaves the files as they were.
+
+## Renames while locked
+
+- [ ] While locked, rename `Alice.md` to `Alice Smith.md`. After unlocking, `Project X.md` links to `[[Alice Smith]]`.
+
+## Interrupted operations
+
+- [ ] Quit Obsidian (Cmd+Q, or kill it) while a lock runs on a large vault. On the next start, the panel shows "Recovering" briefly, then a fully locked or fully unlocked vault, and `.stillcrypt/` has no `journal.json`, `COMMITTED` or `staging/` left.
+- [ ] The CLI shows the same: `stillcrypt status <vault>` reports no unfinished operation.
+
+## Cards
+
+- [ ] "The vault is unlocked" closes with its X, and comes back after a lock and an unlock.
+- [ ] While locked, create a new note: after a moment the panel says "Partly locked", with a card saying a file is not encrypted yet. **Lock** encrypts it.
+- [ ] Put merge-conflict markers in `stillcrypt.json` (`<<<<<<<`, `=======`, `>>>>>>>` around a changed setting): the panel says "stillcrypt.json needs fixing", the card names the setting, and the main button is disabled. Removing the markers brings it back.
+- [ ] Delete `stillcrypt.json` while unlocked: the card says it was deleted.
+- [ ] Each card that can be closed stays closed until the vault's state changes; the cards about a new password, a merge conflict, problems or recovery can't be closed.
+
+## Obsidian versions
+
+- [ ] On an Obsidian older than `minAppVersion` (or with `minAppVersion` raised in a test copy of the plugin's `manifest.json`), the plugin changes no file, and the panel says which Obsidian it needs.
+
+## Afterwards
+
+- [ ] The vault folder has nothing left over from StillCrypt beyond `stillcrypt.json` and an empty or missing `.stillcrypt/`.
+- [ ] Your other vaults, and Obsidian's own settings, are as they were.

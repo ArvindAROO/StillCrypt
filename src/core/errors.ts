@@ -28,10 +28,13 @@ export type StillCryptErrorCode =
  */
 export class StillCryptError extends Error {
 	readonly code: StillCryptErrorCode;
+	/** The vault paths the message names, for callers that list them (the panel). */
+	readonly paths: readonly string[];
 
-	constructor(code: StillCryptErrorCode, message: string) {
+	constructor(code: StillCryptErrorCode, message: string, paths: readonly string[] = []) {
 		super(message);
 		this.name = 'StillCryptError';
 		this.code = code;
+		this.paths = paths;
 	}
 }

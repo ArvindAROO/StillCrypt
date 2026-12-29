@@ -19,7 +19,7 @@ describe('lockVault', () => {
 		const store = memoryStore({ ...notes, 'huge.md': 'big' }, { sizes: { 'huge.md': MAX_ENCRYPT_BYTES + 1 } });
 		const a = ask(PASSWORD);
 		const r = await lockVault(ctx(store), a);
-		expect(r).toEqual({ encrypted: 2, tooLarge: ['huge.md'], newPassword: false });
+		expect(r).toEqual({ encrypted: 2, tooLarge: ['huge.md'], newPassword: false, setup: true });
 		expect(a.calls).toEqual([true]);
 		const files = store.files();
 		expect(isLocked('a.md', files['a.md']!)).toBe(true);
@@ -71,7 +71,7 @@ describe('lockVault', () => {
 		await lockVault(ctx(store), ask(PASSWORD));
 		const before = snapshot(store);
 		const a = ask(PASSWORD);
-		expect(await lockVault(ctx(store), a)).toEqual({ encrypted: 0, tooLarge: [], newPassword: false });
+		expect(await lockVault(ctx(store), a)).toEqual({ encrypted: 0, tooLarge: [], newPassword: false, setup: false });
 		expect(a.calls).toEqual([]);
 		expect(snapshot(store)).toEqual(before);
 	});
@@ -82,7 +82,7 @@ describe('lockVault', () => {
 		const locked = store.files()['a.md'];
 		store.put('new.md', '# New\n');
 		const a = ask(PASSWORD);
-		expect(await lockVault(ctx(store), a)).toEqual({ encrypted: 1, tooLarge: [], newPassword: false });
+		expect(await lockVault(ctx(store), a)).toEqual({ encrypted: 1, tooLarge: [], newPassword: false, setup: false });
 		expect(a.calls).toEqual([false]);
 		expect(store.files()['a.md']).toEqual(locked);
 		expect(isLocked('new.md', store.files()['new.md']!)).toBe(true);
@@ -193,6 +193,43 @@ describe('lockVault', () => {
 			await expect(unlockVault(ctx(store), ask(PASSWORD))).rejects.toMatchObject({ code: 'WRONG_PASSWORD' });
 			await unlockVault(ctx(store), ask(OTHER));
 			expect(text(store, 'b/B.md')).toBe(notes['b/B.md']);
+		});
+
+		it('recovery never skips a changed stillcrypt.json after a crashed new-password lock', async () => {
+			const start = (await lockedThenUnlocked()).files();
+			const clean = memoryStore(start);
+			let afterCommit: number | undefined;
+			clean.beforeMutation = (n) => {
+				if (afterCommit === undefined && clean.files()[COMMITTED_PATH]) afterCommit = n;
+			};
+			await lockVault(ctx(clean), ask(OTHER), { confirmNewPassword: confirm(true) });
+
+			const store = memoryStore(start, { crashAt: afterCommit });
+			await expect(lockVault(ctx(store), ask(OTHER), { confirmNewPassword: confirm(true) })).rejects.toThrow('crash');
+			store.restart();
+			// Same bytes, new mtime: it no longer matches the journal.
+			store.put(CONFIG_PATH, start[CONFIG_PATH]!);
+			const dead = { pid: 1, now: () => 0, isAlive: () => false };
+			await expect(recoverVault(store, dead, { skipConflicts: true })).rejects.toMatchObject({
+				code: 'RECOVERY_CONFLICT',
+				paths: [CONFIG_PATH],
+				message: expect.stringMatching(/stillcrypt\.json/) as unknown,
+			});
+			expect(store.files()[JOURNAL_PATH]).toBeDefined();
+
+			// With the new password, its unchanged bytes are recognised and recovery finishes.
+			expect(await recoverVault(store, dead, { askPassword: () => Promise.resolve(OTHER) })).toMatchObject({ kind: 'rolled-forward' });
+			await unlockVault(ctx(store), ask(OTHER));
+			expect(text(store, 'a.md')).toBe(notes['a.md']);
+		});
+
+		it('reports setup only for the lock that set the first password', async () => {
+			const store = memoryStore(notes);
+			expect((await lockVault(ctx(store), ask(PASSWORD))).setup).toBe(true);
+			await unlockVault(ctx(store), ask(PASSWORD));
+			expect((await lockVault(ctx(store), ask(PASSWORD))).setup).toBe(false);
+			await unlockVault(ctx(store), ask(PASSWORD));
+			expect((await lockVault(ctx(store), ask(OTHER), { confirmNewPassword: confirm(true) })).setup).toBe(false);
 		});
 	});
 });

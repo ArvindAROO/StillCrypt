@@ -27,11 +27,34 @@ Copy these by hand into a throwaway vault and record pass or fail with a note:
 5. With Obsidian open, rename a file from `.stillcrypt/staging/0` over `Note.md` from a terminal (`mv`): Obsidian treats it as a modification of Note.md (backlinks to Note.md survive and nothing is reported deleted).
 6. With Note.md open in a tab: save it, close the tab, replace the file from a terminal, reopen it: the new content shows with no "file changed externally" conflict.
 
+## M4 split (owner's decision, 2026-12-28)
+
+- **M4a** (plan: `2026-12-28-m4a-panel-lock-unlock.md`): the fixes from the review of `lock --new-password`, progress by bytes, the side panel with lock, unlock, first setup and a new password at lock, the notices (including a missing or broken `stillcrypt.json`), recovery at startup, the open-note guard, and the end-to-end tests in real Obsidian. It ends with the modified-time probe below, whose result goes to the owner.
+- **M4b**: the "This vault" and "This device" settings, "Remember until Obsidian closes", idle lock, Change password, and whatever the owner decides about modified times.
+- **How the plugin reaches the files**: it uses the M3 Node file store directly on the vault folder (the plugin is desktop-only), not Obsidian's adapter, so it runs the code the crash tests already cover. Obsidian picks the swapped files up through its file watcher (M0 check 5).
+- **End-to-end tests** run on the owner's Mac in a visible window, and in CI on Linux only when started by hand (2026-12-29), under the safeguards in design section 16. A manual checklist is kept as well.
+
 ## M4 checks to verify explicitly (in real Obsidian)
 
 1. **Modified times after lock and unlock** (raised in the M3b review, 2026-12-28; the owner's decision is pending). Each swap renames a newly written file over the note, so every locked or unlocked note gets a new modified time (and on macOS a new created time). As a result, Obsidian's "sort by modified" and Dataview's `file.mtime` and `file.ctime` change on every cycle.
    - Verify how Obsidian reacts if StillCrypt restores the original modified time on the staged file before the rename. Does it still notice the swap and re-read the note, re-index links and refresh an open tab, or does an unchanged mtime make it skip the change?
    - Only then decide whether to restore modified times. Created time can't be restored from Node on macOS either way.
+   - **Probe results (2026-12-29, `tests/e2e/probes/mtime.e2e.ts`, macOS arm64, Obsidian 1.13.4 and 1.16.2, the same on both).** The note was open in a tab; a changed copy was written to `.stillcrypt/staging/0` and renamed over it, and Obsidian was checked 3 s later:
+
+     | Case | `cachedRead` | open editor | links (`metadataCache`) | `TFile.stat.mtime` |
+     |---|---|---|---|---|
+     | mtime put back, size changed | new | new | new | old |
+     | mtime put back, same size | **old** | **old** | (no link added) | old |
+     | control: new mtime | new | new | new | new |
+
+     So Obsidian notices a swap by size or modified time, not by contents: with both unchanged, it keeps showing the old text, in the cache and in the open editor. Lock and unlock always change a note's size (an encrypted note is always longer than its plaintext), so putting the mtime back would still be noticed for StillCrypt's own swaps; but it would rest on that, and an edit made by another tool with the mtime held would be missed the same way. Linux (inotify) and Windows are not probed yet. **Decision left to the owner (M4b).**
+
+## To fix: a vault from a newer StillCrypt (noted by the owner, 2026-12-29)
+
+Two machines share a vault through Git, and one has a newer StillCrypt. Both cases are safe today (nothing changes), but the panel's words are wrong or unhelpful:
+
+1. **Encrypted files from a newer StillCrypt** are refused, and the panel only says "unsupported format version: Alice.md".
+2. **A newer `stillcrypt.json`** shows as "stillcrypt.json is damaged". That's wrong, and it could push someone to "fix" a good file.
 
 ## M4 changes to M3 behaviour (owner's decisions, 2026-12-28)
 

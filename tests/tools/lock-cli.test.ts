@@ -200,6 +200,13 @@ describe('stillcrypt lock and unlock', () => {
 			expect(readFileSync(join(dir, 'stillcrypt.json'), 'utf8')).toBe(config);
 		});
 
+		it('a first lock with nothing to encrypt says the password was set, not that it was not changed', () => {
+			const r = run(['lock', vault({ 'x.png': 'png bytes' }), '--new-password', '--password-stdin'], `${PASSWORD}\n`);
+			expect(r.status, r.stderr).toBe(0);
+			expect(r.stdout).toContain('Password set; nothing to encrypt yet.');
+			expect(r.stdout).not.toContain('was not changed');
+		});
+
 		it('--new-password is only for lock', () => {
 			const r = run(['unlock', vault(notes), '--new-password']);
 			expect(r.status).toBe(1);

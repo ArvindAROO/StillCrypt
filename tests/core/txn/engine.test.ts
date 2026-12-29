@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { computeCheck, type KdfParams } from '../../../src/core/crypto/keys';
 import { bytesEqual, utf8Decode, utf8Encode } from '../../../src/core/format/bytes';
 import type { Host } from '../../../src/core/ports';
-import { fingerprint, runTransaction, type Change, type TxnKeys } from '../../../src/core/txn/engine';
+import { type ProgressEvent, fingerprint, runTransaction, type Change, type TxnKeys } from '../../../src/core/txn/engine';
 import { serializeJournal } from '../../../src/core/txn/journal';
 import { COMMITTED_PATH, JOURNAL_PATH, STAGING_DIR, stagedPath, TMP_DIR, WORK_DIR } from '../../../src/core/txn/paths';
 import { recoverVault } from '../../../src/core/txn/recover';
@@ -83,7 +83,7 @@ describe('runTransaction', () => {
 				store.put('b.md', 'edited by the user');
 			}
 		};
-		await expect(runTransaction(store, 'lock', fpKeys, plan)).rejects.toMatchObject({ code: 'CHANGED', message: expect.stringContaining('b.md') as unknown });
+		await expect(runTransaction(store, 'lock', fpKeys, plan)).rejects.toMatchObject({ code: 'CHANGED', paths: ['b.md'], message: expect.stringContaining('b.md') as unknown });
 		expect([text(store, 'a.md'), text(store, 'b.md'), text(store, 'c.md')]).toEqual(['a', 'edited by the user', 'c']);
 		expect(workFiles(store)).toEqual([]);
 	});
@@ -92,14 +92,14 @@ describe('runTransaction', () => {
 		const store = memoryStore({ 'a.md': 'a' });
 		const plan = await changes(store, { 'a.md': 'A' });
 		store.put('a.md', 'newer');
-		await expect(runTransaction(store, 'lock', fpKeys, plan)).rejects.toMatchObject({ code: 'CHANGED' });
+		await expect(runTransaction(store, 'lock', fpKeys, plan)).rejects.toMatchObject({ code: 'CHANGED', paths: ['a.md'] });
 		expect(store.mutations).toBe(0);
 	});
 
 	it('refuses read-only files before writing anything, naming them all', async () => {
 		const store = memoryStore({ 'a.md': 'a', 'b.md': 'b', 'c.md': 'c' }, { readOnly: ['a.md', 'c.md'] });
 		const err = await runTransaction(store, 'lock', fpKeys, await changes(store, { 'a.md': 'A', 'b.md': 'B', 'c.md': 'C' })).catch((e: unknown) => e);
-		expect(err).toMatchObject({ code: 'READ_ONLY' });
+		expect(err).toMatchObject({ code: 'READ_ONLY', paths: ['a.md', 'c.md'] });
 		expect((err as Error).message).toMatch(/a\.md.*c\.md/);
 		expect(store.mutations).toBe(0);
 	});
@@ -159,13 +159,16 @@ describe('runTransaction', () => {
 		expect(events.lastIndexOf(`sync ${WORK_DIR}`)).toBeGreaterThan(committed);
 	});
 
-	it('reports progress per file', async () => {
-		const store = memoryStore({ 'a.md': 'a', 'b.md': 'b' });
-		const seen: string[] = [];
-		await runTransaction(store, 'lock', fpKeys, await changes(store, { 'a.md': 'A', 'b.md': 'B' }), {
-			onProgress: (phase, done, total) => seen.push(`${phase} ${done}/${total}`),
-		});
-		expect(seen).toEqual(['stage 1/2', 'stage 2/2', 'verify 1/2', 'verify 2/2', 'swap 1/2', 'swap 2/2']);
+	it('reports progress before each file and at the end of each phase, with planned bytes', async () => {
+		const store = memoryStore({ 'a.md': 'a'.repeat(10), 'b.md': 'b'.repeat(30) });
+		const seen: ProgressEvent[] = [];
+		await runTransaction(store, 'lock', fpKeys, await changes(store, { 'a.md': 'A', 'b.md': 'B' }), { onProgress: (e) => seen.push(e) });
+		const phase = (p: ProgressEvent['phase']) => [
+			{ phase: p, done: 0, total: 2, path: 'a.md', bytes: 10, bytesDone: 0, bytesTotal: 40 },
+			{ phase: p, done: 1, total: 2, path: 'b.md', bytes: 30, bytesDone: 10, bytesTotal: 40 },
+			{ phase: p, done: 2, total: 2, path: '', bytes: 0, bytesDone: 40, bytesTotal: 40 },
+		];
+		expect(seen).toEqual([...phase('stage'), ...phase('verify'), ...phase('swap')]);
 	});
 });
 
@@ -220,9 +223,17 @@ describe('recoverVault', () => {
 		expect(workFiles(store)).toEqual([]);
 	});
 
+	it('reports swap progress while rolling forward', async () => {
+		const store = await committedHalfway();
+		const seen: ProgressEvent[] = [];
+		await recoverVault(store, deadHost, { onProgress: (e) => seen.push(e) });
+		expect(seen.map((e) => `${e.phase} ${e.done}/${e.total} ${e.path}`)).toEqual(['swap 0/2 a.md', 'swap 1/2 b.md', 'swap 2/2 ']);
+		expect(seen.every((e) => e.bytesTotal === 2)).toBe(true);
+	});
+
 	it('stops on an original that changed, and leaves the journal', async () => {
 		const store = await committedHalfway({ bEdited: true });
-		await expect(recoverVault(store, deadHost)).rejects.toMatchObject({ code: 'RECOVERY_CONFLICT', message: expect.stringContaining('b.md') as unknown });
+		await expect(recoverVault(store, deadHost)).rejects.toMatchObject({ code: 'RECOVERY_CONFLICT', paths: ['b.md'], message: expect.stringContaining('b.md') as unknown });
 		expect(text(store, 'b.md')).toBe('b edited');
 		expect(store.files()[JOURNAL_PATH]).toBeDefined();
 	});
@@ -235,7 +246,10 @@ describe('recoverVault', () => {
 
 	it('with the wrong password, refuses', async () => {
 		const store = await committedHalfway({ bTouched: true });
-		await expect(recoverVault(store, deadHost, { askPassword: () => Promise.resolve('wrong password!!') })).rejects.toMatchObject({ code: 'WRONG_PASSWORD' });
+		await expect(recoverVault(store, deadHost, { askPassword: () => Promise.resolve('wrong password!!') })).rejects.toMatchObject({
+			code: 'WRONG_PASSWORD',
+			message: expect.stringMatching(/after a lock with a new password, the new one/) as unknown,
+		});
 	});
 
 	it('skipConflicts finishes and leaves the edited original as it is', async () => {
@@ -254,7 +268,7 @@ describe('recoverVault', () => {
 	it('refuses to skip the conflicts of a password change, which would leave two passwords in the vault', async () => {
 		const store = await committedHalfway({ bEdited: true, op: 'passwd' });
 		const err = await recoverVault(store, deadHost, { skipConflicts: true }).catch((e: unknown) => e);
-		expect(err).toMatchObject({ code: 'RECOVERY_CONFLICT' });
+		expect(err).toMatchObject({ code: 'RECOVERY_CONFLICT', paths: ['b.md'] });
 		expect((err as Error).message).toMatch(/password change.*old password/);
 		expect(store.files()[stagedPath(1)]).toBeDefined();
 		expect(store.files()[JOURNAL_PATH]).toBeDefined();

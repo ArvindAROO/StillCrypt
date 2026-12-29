@@ -113,6 +113,8 @@ Custom code only where no library exists: the file format, the synthetic-IV cons
 
 Packaging follows the official sample plugin: `manifest.json` with `isDesktopOnly: true`, one bundled `main.js`, npm, release tags without a `v`, and `versions.json`.
 
+The plugin checks `minAppVersion` itself at load (`requireApiVersion`). Obsidian's community store won't install a plugin on an older app, but it does load a hand-installed one there (checked 2026-12-29). On an older app the plugin touches nothing: the panel only says "StillCrypt needs Obsidian <min> or newer; this is <version>. Update Obsidian to use it. Nothing was changed."
+
 ## 6. Keys and cryptography
 
 - **Password**: UTF-8 of the NFC-normalized password *(designer's call: the same password typed on macOS and Windows must give the same key)*. Minimum 12 characters at setup and password change.
@@ -299,6 +301,11 @@ All operations go through one transaction engine in `core/txn`, with working fil
 | The repository has plaintext history (commits from before StillCrypt) | Warn that **earlier commits stay readable** on the remote and in every clone; encryption protects only new commits. **Warn only** (owner's decision): explain the risk and point to `git filter-repo` or a new repository; never touch history |
 - **Optional pre-commit hook (ATM-8, should)**: refuses to overwrite an existing hook and shows how to chain it instead. Installs a hook that runs the `stillcrypt-check` CLI (built from core; needs Node). It blocks commits while a journal exists or in-scope plaintext exists, which also covers commits from other tools such as Obsidian Git.
 - **SCP-3 reworded**: the plugin makes no network requests itself; push is done by the user's own `git`.
+- **`stillcrypt.json` merge conflicts** (proposal, 2026-12-28; to settle in the M5 discussion):
+  - `.gitattributes` marks `stillcrypt.json` `-merge`, so Git never writes conflict markers into it: this device's version stays in the folder and Git records the other side.
+  - StillCrypt's own pull then merges it field by field. A setting changed on only one side is taken automatically; the same setting changed differently on both sides gets a card with the two choices. Settings only take effect at the next lock, so either choice is safe for the files.
+  - A different salt or `check` means the other device changed the password, or was set up separately. StillCrypt stops and leaves the local vault as it was, and offers "use the other device's password": unlock with the old password, lock again under the other device's key (the join step above), then pull. Conflict copies under the old salt get the same treatment.
+  - A pull made outside StillCrypt (Obsidian Git, a terminal) can still leave markers; the M4 card in section 13 covers that.
 
 ## 13. Side panel
 
@@ -338,6 +345,8 @@ While locked or mixed, the same mismatch is just "Wrong password. Nothing was ch
 
 **Too-large files** (owner's decision, 2026-12-28; for M4): when the scan finds in-scope files over 100 MiB, the panel shows a warning that some files in the vault can't be encrypted and will stay as plaintext, with the list, so the owner can exclude or move them.
 
+**Broken `stillcrypt.json`** (owner's decision, 2026-12-28; for M4): if the file doesn't parse, the panel shows a card that can't be closed, and lock and unlock are disabled (core refuses with `BAD_CONFIG` anyway, so nothing changes). With Git conflict markers in it: "stillcrypt.json has a merge conflict. Nothing will be locked or unlocked until it's fixed.", followed by what the two versions differ in (the password, the scope rules, attachments, links, tags). Any other parse error: "stillcrypt.json is damaged: <reason>. Nothing will be locked or unlocked until it's fixed." Merging it is M5 (section 12).
+
 With both footer options off, the panel says that entire files will be encrypted and the graph will show no connections. While unlocked, it shows a reminder that the vault is unlocked; there is no lock-on-quit option.
 
 ## 14. Consistency check (fsck)
@@ -369,6 +378,7 @@ Read-only. Repairs are offered separately, with confirmation (FSK-1). Each resul
   - a rename while locked is correct after unlock (LNK-5);
   - the open-note guard;
   - the panel flows.
+- **The end-to-end tooling is untrusted** (owner's decision, 2026-12-28). `wdio-obsidian-service` and its companions are single-maintainer community packages, so: they are dev dependencies pinned to exact versions, never imported from `src/` and never in `main.js` (a test and a CI check enforce it); the Obsidian versions they download come from a list committed in this repo, not the author's live one, and every link in it must point at Obsidian's own releases; the CI job has read-only permissions, no secrets and no Obsidian account; `.npmrc` sets `ignore-scripts=true`; versions are taken only once they have been out for 14 days; and the Obsidian and ChromeDriver downloads are checked against committed SHA-256 hashes before any test runs. They run on the newest Obsidian by default, and on every listed version (the oldest supported one too) before a release or a change to `minAppVersion` (owner's decision, 2026-12-29). They run on the owner's Mac, in a visible Obsidian window (with a slow mode to watch each step), and in CI on Linux only when started by hand, so normal pushes download nothing (owner's decision, 2026-12-29). A written manual checklist (`docs/manual-test-checklist.md`) is kept alongside them, and replaces them if this tooling ever looks too risky.
 - **Acceptance**: the requirements doc's table, plus "commit leaves no plaintext in HEAD" and "deleting `stillcrypt.json` while locked loses nothing".
 - **Benchmark**: lock 5,000 typical notes, with a target under 60 s on an SSD (SCP-5, measured, not asserted).
 

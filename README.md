@@ -9,7 +9,7 @@ StillCrypt is a desktop Obsidian plugin that encrypts the notes in a vault in pl
 - **You choose what gets encrypted.** Include or exclude rules (for example, "everything except `Public/**`") decide which files are locked. Attachments are optional.
 - **No lock-in.** Every locked file can be decrypted on its own with just the password, by StillCrypt, by the bundled command-line tool, or by a few lines of code in any language. The format is published.
 
-> **Status: early development.** The file format, the encryption core and the standalone decryptor are done and tested (milestone M1). The Obsidian plugin itself (lock and unlock buttons, the footer, Git buttons) is still being built. See [Roadmap](#roadmap). Don't use it on a vault you care about yet.
+> **Status: early development.** The file format, the encryption core, the vault engine and the command-line tools are done and tested (M1 to M3). The plugin's side panel can lock and unlock (M4a); settings, idle lock and Git buttons are still being built. See [Roadmap](#roadmap). Don't use it on a vault you care about yet.
 
 ---
 
@@ -115,6 +115,17 @@ StillCrypt is built for one person keeping a private vault in Git. It does not p
 
 **There is no password recovery.** If you forget the password, the locked notes are gone. (An exportable recovery key is planned.)
 
+## Using the plugin
+
+StillCrypt works from a side panel. Open it with the lock icon in the left ribbon, or with **StillCrypt: Open panel** in the command palette. The panel says whether the vault is locked, unlocked or partly locked, and how many files are in each state.
+
+- **First setup.** Type a password twice (at least 12 characters) and choose **Set password and lock**. There is no way to recover a forgotten password, so keep it somewhere safe.
+- **Lock.** Type the vault's password and choose **Lock**. Open notes are saved and their tabs emptied while files are replaced, then reopened. Typing a different password while the vault is fully unlocked asks you to type it again, then locks every file with the new one.
+- **Unlock.** Type the password and choose **Unlock**. Renames made while locked are carried back into the notes.
+- **If something goes wrong.** Every lock and unlock is all-or-nothing. A wrong password changes nothing. Editing a note during an operation cancels it. If Obsidian quits part-way, the operation is finished or undone the next time it starts.
+
+Cards in the panel explain anything that needs attention: the vault is unlocked, some files aren't encrypted yet, `stillcrypt.json` is missing or has a merge conflict, a password is new, or an interrupted operation needs you. Cards that only inform can be closed, and stay closed until the vault's state changes.
+
 ## Decrypting without StillCrypt
 
 Your notes should never depend on this plugin existing. Each locked file is self-contained: the password plus that one file is enough.
@@ -162,11 +173,11 @@ node dist/tools/stillcrypt.mjs passwd  path/to/vault   # change the password
 node dist/tools/stillcrypt.mjs recover path/to/vault   # finish or undo an operation a crash interrupted
 ```
 
-Each is all-or-nothing, and each first finishes or undoes anything a crash left behind. `--password-stdin` reads the password from standard input instead (for `passwd`, the current one and then the new one, one per line). While nothing is encrypted, `lock --new-password` locks with a password that isn't the vault's current one: it asks for it twice and encrypts every file under it with a new salt, so other devices need the new password. Without the flag, a different password is refused; on a locked vault, use `passwd`. Every operation adds `.stillcrypt/` to the vault's `.gitignore`, because its working folder briefly holds plaintext during an unlock. Exit codes: 0 done, 1 usage or bad config, 2 wrong or too-short password, 3 the vault has problems or read-only files, 4 another operation is running, a file changed mid-way, or recovery needs you.
+Each is all-or-nothing, and each first finishes or undoes anything a crash left behind. `--password-stdin` reads the password from standard input instead (for `passwd`, the current one and then the new one, one per line). While nothing is encrypted, `lock --new-password` locks with a password that isn't the vault's current one: typed, it asks for it twice (with `--password-stdin`, the flag is the confirmation), and it encrypts every file under it with a new salt, so other devices need the new password. Without the flag, a different password is refused; on a locked vault, use `passwd`. Every operation adds `.stillcrypt/` to the vault's `.gitignore`, because its working folder briefly holds plaintext during an unlock. Exit codes: 0 done, 1 usage or bad config, 2 wrong or too-short password, 3 the vault has problems or read-only files, 4 another operation is running, a file changed mid-way, or recovery needs you.
 
 ## Try it: the sample vault
 
-`sample-vault/` is a small demo vault with notes, links, tags, attachments, a canvas, a base, and a few pre-locked files. Open it in Obsidian with **Open folder as vault**. The password for its locked files is `stillcrypt sample password`. Rebuild it at any time with `npm run sample-vault`.
+`sample-vault/` is a small demo vault with notes, links, tags, attachments, a canvas, a base, and a few pre-locked files. Run `npm run sample-vault:plugin` to build the plugin and copy it into the vault, then open the folder in Obsidian with **Open folder as vault** and turn on community plugins when asked (Settings, Community plugins). StillCrypt's lock icon appears in the left ribbon. The password for its locked files is `stillcrypt sample password`. Rebuild it at any time with `npm run sample-vault`.
 
 ## Roadmap
 
@@ -176,7 +187,8 @@ Each is all-or-nothing, and each first finishes or undoes anything a crash left 
 | M1 | File format, encryption core, Python reference, test vectors, decrypt CLI | **Done** |
 | M2 | Link and tag footer, rename mapping | **Done** |
 | M3 | Vault engine: config and scope rules, vault state, all-or-nothing lock and unlock, crash recovery, password change, and the `stillcrypt` CLI | **Done** |
-| M4 | Obsidian plugin: side panel, open-note handling, idle lock | Planned |
+| M4a | Obsidian plugin: side panel, lock and unlock, open-note handling, recovery at startup, end-to-end tests | **Done** |
+| M4b | Plugin settings, remembering the password, idle lock, change password | Planned |
 | M5 | Git: commit, push, pull, joining from a second machine, conflict copies, pre-commit hook | Planned |
 | M6 | Vault check (fsck), recovery key, release | Planned |
 | Later | Encrypt or decrypt a single file; in-memory decryption; other editors (the core has no Obsidian code) | Ideas |
@@ -199,6 +211,22 @@ python3 -m venv reference/python/.venv
 reference/python/.venv/bin/pip install -r reference/python/requirements.txt
 reference/python/.venv/bin/pytest reference/python
 ```
+
+### End-to-end tests in real Obsidian
+
+```sh
+npm run build
+npm run test:e2e                     # the newest Obsidian in tests/e2e/versions.json
+E2E_VERSION=all npm run test:e2e     # every version there, the oldest supported one too (before a release)
+E2E_VERSION=1.13.4 npm run test:e2e  # one version
+E2E_SLOW_MS=600 npm run test:e2e     # one window at a time, pausing after each step, to watch it
+```
+
+These open real Obsidian windows on a temporary copy of `tests/e2e/vaults/basic`, in a throwaway profile; your own Obsidian, its settings and your vaults are not touched. The first run downloads that Obsidian and its ChromeDriver from GitHub into `.obsidian-cache/` (about 600 MB per version on macOS), and every download is checked against `tests/e2e/downloads.sha256`. In CI they run only when started by hand (Actions, "Run workflow"). [docs/manual-test-checklist.md](docs/manual-test-checklist.md) is the same ground covered by hand.
+
+### Dependencies
+
+Development dependencies are pinned to exact versions, and a new version is taken only once it is at least 14 days old. `.npmrc` sets `ignore-scripts=true`, so no package runs code at install time. That also skips this repo's own `version` script, so a version bump is `npm version <x> --ignore-scripts=false`. The end-to-end tooling (WebdriverIO, `wdio-obsidian-service`) is treated as untrusted: it is never bundled into `main.js` (CI checks), it runs with read-only CI permissions and no secrets, and the Obsidian versions it may download are listed in this repo, not fetched from its author.
 
 Layout: `src/core/` holds the format, crypto, footer, config, scope rules, vault scan, transaction engine (`txn/`) and operations (`ops/`), with no Obsidian or Node dependencies. `src/node/` has the Node file access and process info. `src/plugin/` is the Obsidian layer. `tools/` has the CLIs. `reference/python/` is the independent implementation that also generates the test vectors.
 

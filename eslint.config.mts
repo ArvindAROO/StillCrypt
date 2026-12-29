@@ -18,6 +18,9 @@ export default defineConfig(
 		'test-vectors',
 		'coverage',
 		'.superpowers',
+		// Obsidian's own settings and the copied plugin (scripts/install-plugin.mjs), git-ignored.
+		'sample-vault/.obsidian',
+		'.obsidian-cache',
 	]),
 	{
 		languageOptions: {
@@ -26,7 +29,7 @@ export default defineConfig(
 			},
 			parserOptions: {
 				projectService: {
-					allowDefaultProject: ['eslint.config.mts', 'manifest.json'],
+					allowDefaultProject: ['eslint.config.mts', 'manifest.json', 'wdio.conf.mts', 'scripts/e2e-fetch.mjs', 'scripts/install-plugin.mjs'],
 				},
 				tsconfigRootDir: import.meta.dirname,
 				extraFileExtensions: ['.json'],

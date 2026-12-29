@@ -3,6 +3,17 @@ name: Tests
 on:
   push:
   pull_request:
+  # Started by hand (Actions tab, "Run workflow"): also runs the end-to-end tests in real Obsidian.
+  workflow_dispatch:
+    inputs:
+      all-versions:
+        description: Every Obsidian in tests/e2e/versions.json, not just the newest (before a release)
+        type: boolean
+        default: false
+      record-hashes:
+        description: Record hashes for downloads that have none yet (Linux), and print them to commit
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -18,7 +29,10 @@ jobs:
     steps:
       # Byte-exact fixtures and golden files must not get CRLF line endings on Windows.
       - run: git config --global core.autocrlf false
+      # No token left in .git/config for the dependencies and test tools that run after this step.
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -31,6 +45,59 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+      # The e2e tooling must never reach the plugin (design section 16).
+      - run: "! grep -qE 'wdio|obsidian-launcher' main.js"
+        shell: bash
       - run: npm run build:tools
       - run: pip install -r reference/python/requirements.txt
       - run: python -m pytest -q reference/python
+
+  # Real Obsidian, on Linux, only when started by hand (owner's decision, 2026-12-29), so normal pushes download
+  # nothing. The tooling is untrusted (design section 16): read-only permissions, no secrets, no Obsidian account,
+  # install scripts off (.npmrc), and every download checked against committed hashes.
+  e2e:
+    name: e2e (ubuntu-latest)
+    if: github.event_name == 'workflow_dispatch'
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - run: git config --global core.autocrlf false
+      # No token left in .git/config for the dependencies and test tools that run after this step.
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: "! grep -qE 'wdio|obsidian-launcher' main.js"
+      - uses: actions/cache@v4
+        with:
+          path: .obsidian-cache
+          key: obsidian-${{ runner.os }}-${{ hashFiles('tests/e2e/obsidian-versions.json', 'tests/e2e/versions.json') }}
+      - name: Virtual display
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q xvfb herbstluftwm
+          Xvfb :99 -screen 0 1280x1024x24 +extension GLX -noreset &
+          echo "DISPLAY=:99" >> "$GITHUB_ENV"
+          sleep 1
+          DISPLAY=:99 herbstluftwm &
+      # A recorded hash still fails the run on a mismatch; only missing ones are added. Copy the printed lines
+      # into tests/e2e/downloads.sha256 and commit them.
+      - name: Record download hashes
+        if: inputs.record-hashes
+        env:
+          E2E_VERSION: ${{ inputs.all-versions && 'all' || 'newest' }}
+        run: |
+          node scripts/e2e-fetch.mjs --record
+          echo "Hashes to commit:"
+          grep linux tests/e2e/downloads.sha256
+      - run: npm run test:e2e
+        env:
+          E2E_VERSION: ${{ inputs.all-versions && 'all' || 'newest' }}
+          WDIO_MAX_INSTANCES: 2

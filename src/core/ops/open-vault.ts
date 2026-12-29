@@ -76,7 +76,8 @@ export async function openVault(
 		}
 		throw new StillCryptError('WRONG_PASSWORD', `wrong password (or every file tried is damaged: ${tried.map((f) => f.path).join(', ')})`);
 	}
-	if (config.check && !bytesEqual(config.check, check)) {
+	// Only reached with nothing encrypted (the probes above return or throw); said again so an edit there can't open this up.
+	if (scan.encrypted.length === 0 && config.check && !bytesEqual(config.check, check)) {
 		// Unlock and passwd never offer a new password: there it's simply wrong.
 		if (!confirmNewPassword) throw new StillCryptError('WRONG_PASSWORD', 'wrong password');
 		// Nothing is encrypted, so the old password protects nothing on disk: lock can start over under a

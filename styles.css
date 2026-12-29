@@ -1,0 +1,169 @@
+/* StillCrypt side panel (design section 13). Obsidian's own variables, so themes and dark mode just work. */
+
+.stillcrypt-panel {
+	padding: var(--size-4-3) var(--size-4-3) var(--size-4-8);
+	font-size: var(--font-ui-small);
+}
+
+.stillcrypt-panel h4 {
+	margin: 0 0 var(--size-4-3);
+}
+
+.stillcrypt-status {
+	display: flex;
+	align-items: center;
+	gap: var(--size-4-2);
+	padding: var(--size-4-3);
+	border-radius: var(--radius-m);
+	background: var(--background-secondary);
+	margin-bottom: var(--size-4-3);
+}
+
+.stillcrypt-dot {
+	width: 10px;
+	height: 10px;
+	border-radius: 50%;
+	flex: none;
+	background: var(--text-faint);
+}
+
+.stillcrypt-dot-ok { background: var(--color-green); }
+.stillcrypt-dot-warn { background: var(--color-orange); }
+.stillcrypt-dot-busy { background: var(--interactive-accent); }
+.stillcrypt-dot-err { background: var(--color-red); }
+
+.stillcrypt-state {
+	font-weight: var(--font-semibold);
+	font-size: var(--font-ui-medium);
+}
+
+.stillcrypt-counts,
+.stillcrypt-hint {
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+	margin-top: 2px;
+}
+
+.stillcrypt-card {
+	position: relative;
+	display: flex;
+	gap: var(--size-4-2);
+	padding: var(--size-4-3) var(--size-4-8) var(--size-4-3) var(--size-4-3);
+	margin-bottom: var(--size-4-2);
+	border-radius: var(--radius-l);
+	background: var(--background-primary);
+	border: 1px solid var(--background-modifier-border);
+	box-shadow: var(--shadow-s);
+}
+
+.stillcrypt-card-err { border-color: var(--color-red); }
+
+.stillcrypt-card-icon {
+	width: 22px;
+	height: 22px;
+	border-radius: 50%;
+	flex: none;
+	display: grid;
+	place-items: center;
+	font-weight: var(--font-bold);
+	font-size: var(--font-ui-smaller);
+	color: var(--text-on-accent);
+	background: var(--interactive-accent);
+}
+
+.stillcrypt-card-warn .stillcrypt-card-icon { background: var(--color-orange); }
+.stillcrypt-card-err .stillcrypt-card-icon { background: var(--color-red); }
+
+.stillcrypt-card-title {
+	display: block;
+	font-weight: var(--font-semibold);
+	margin: 2px 0 3px;
+}
+
+.stillcrypt-card p {
+	margin: 0 0 4px;
+	color: var(--text-muted);
+	line-height: 1.5;
+}
+
+.stillcrypt-card ul {
+	margin: 4px 0 6px;
+	padding-left: var(--size-4-4);
+	color: var(--text-muted);
+}
+
+.stillcrypt-card-close {
+	position: absolute;
+	top: var(--size-4-2);
+	right: var(--size-4-2);
+	width: 22px;
+	height: 22px;
+	padding: 0;
+	box-shadow: none;
+	background: transparent;
+	color: var(--text-faint);
+}
+
+.stillcrypt-card-close:hover {
+	background: var(--background-modifier-hover);
+	color: var(--text-normal);
+}
+
+.stillcrypt-label {
+	display: block;
+	color: var(--text-muted);
+	margin: var(--size-4-2) 0 var(--size-4-1);
+}
+
+.stillcrypt-panel input[type='password'] {
+	width: 100%;
+}
+
+.stillcrypt-error {
+	color: var(--text-error);
+	margin-top: var(--size-4-1);
+}
+
+.stillcrypt-main {
+	width: 100%;
+	margin-top: var(--size-4-3);
+}
+
+.stillcrypt-actions {
+	display: flex;
+	gap: var(--size-4-2);
+	margin-top: var(--size-4-2);
+}
+
+.stillcrypt-actions button {
+	flex: 1;
+}
+
+.stillcrypt-progress-what {
+	display: flex;
+	justify-content: space-between;
+	color: var(--text-muted);
+	margin-bottom: var(--size-4-1);
+}
+
+.stillcrypt-bar {
+	height: 6px;
+	border-radius: 3px;
+	background: var(--background-modifier-border);
+	overflow: hidden;
+}
+
+.stillcrypt-bar-fill {
+	height: 100%;
+	width: var(--stillcrypt-progress, 0%);
+	background: var(--interactive-accent);
+	transition: width 0.3s;
+}
+
+.stillcrypt-cancel {
+	margin-top: var(--size-4-3);
+}
+
+.stillcrypt-hidden {
+	display: none !important;
+}

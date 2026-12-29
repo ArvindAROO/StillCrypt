@@ -263,6 +263,9 @@ export const SAMPLE_NOTES: Record<string, string | Uint8Array> = {
 
 async function main(): Promise<void> {
 	clean();
+	// The line StillCrypt adds before its first operation (src/core/txn/gitignore.ts): shipped here, so
+	// locking the sample vault leaves Git with nothing new to show.
+	put('.gitignore', '.stillcrypt/\n');
 	const diagram = png(96, 64);
 	put('attachments/diagram.png', diagram);
 	for (const [rel, data] of Object.entries(SAMPLE_NOTES)) put(rel, data);

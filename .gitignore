@@ -28,5 +28,8 @@ __pycache__/
 
 # sample vault: your Obsidian settings and trash for it
 sample-vault/.obsidian/
+# CI logs downloaded for debugging: keep them in logs/, never commit them
+logs/
+logs_*.zip
 sample-vault/.trash/
 sample-vault/.stillcrypt/
