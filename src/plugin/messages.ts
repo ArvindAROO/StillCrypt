@@ -38,6 +38,10 @@ export function describeError(e: unknown, cancelReason: 'user' | 'edited' | null
 				return `These files changed while StillCrypt was working, so nothing was changed; try again: ${e.paths.join(', ')}`;
 			case 'READ_ONLY':
 				return `These files are read-only, so nothing was changed: ${e.paths.join(', ')}`;
+			case 'NOT_LOCKED':
+				return 'Lock the vault first. Commit and push work only on a locked vault.';
+			case 'STAGED_PLAINTEXT':
+				return `These files would have been committed as plaintext, so nothing was committed: ${e.paths.join(', ')}. Lock the vault and try again.`;
 			case 'VAULT_LOCKED':
 				return 'Unlock the vault to change these.';
 			case 'BUSY':

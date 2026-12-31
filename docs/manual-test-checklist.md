@@ -68,6 +68,22 @@ Tick each line only when you saw what it says.
 - [ ] With a note open, change the password: open notes are saved and come back, "Password changed." shows, the old password is refused and the new one unlocks.
 - [ ] A wrong current password says "The current password is wrong. Nothing was changed."
 
+## Git
+
+Use a vault copy outside any other repository, with `git init`, a local `user.name` and `user.email`, and a bare repository in a local folder as `origin` (`git init --bare <folder>`, then `git remote add origin <folder>`). Nothing should reach a real remote.
+
+- [ ] Before `git init`, the Git section is greyed and hovering it says "This vault isn't in a Git repository." With `git` missing from PATH it says Git isn't installed.
+- [ ] While unlocked, the section is greyed with "Lock the vault first. Commit and push work only on a locked vault."
+- [ ] While locked, the line above the buttons counts the changes; **Show the commit message** lists the subject and one `M`/`A`/`D` line per path.
+- [ ] **Commit** shows "Committed <sha>: StillCrypt: ..." and `git show HEAD:<a note>` is encrypted; `.gitattributes` with `* -text` is in the commit.
+- [ ] **Commit** again with nothing changed shows "Nothing to commit."
+- [ ] **Push** is greyed with no remote ("This repository has no remote to push to."); with `origin` set it sends the commit ("Pushed 1 commit to origin/main.") and is greyed again ("Nothing to push: ...").
+- [ ] A push the remote rejects (commit something else to the bare repository from another clone first) shows "The push failed" with Git's words, and closes with its X.
+- [ ] During a merge in the repository the section is greyed with "Finish the merge or rebase in progress first."
+- [ ] With Settings, Files and links, Deleted files set to "Move to Obsidian trash (.trash folder)" (the default is the system trash, which leaves no `.trash/`), deleting a note shows "Deleted notes in .trash/ aren't encrypted" in the Git section; adding `.trash/` to `.gitignore` removes it.
+- [ ] In a repository with commits from before setup, "Earlier commits are still readable" names the count; closed with its X, it stays closed after restarting Obsidian.
+- [ ] With a `.gitattributes` that has other rules, StillCrypt leaves it alone and the card shows the `* -text` line to add.
+
 ## Obsidian versions
 
 - [ ] On an Obsidian older than `minAppVersion` (or with `minAppVersion` raised in a test copy of the plugin's `manifest.json`), the plugin changes no file, and the panel says which Obsidian it needs.

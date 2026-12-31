@@ -51,3 +51,53 @@ export interface Host {
 	now(): number;
 	isAlive(pid: number): boolean;
 }
+
+/** One changed file under the vault folder, as Git sees it (design section 12). Renames show as a delete and an add. */
+export interface GitChange {
+	code: 'M' | 'A' | 'D';
+	/** Vault-relative POSIX. */
+	path: string;
+}
+
+export interface GitRepo {
+	/** Null when no branch is checked out (detached HEAD). */
+	branch: string | null;
+	/** A merge, rebase, cherry-pick or revert is in progress. */
+	operation: boolean;
+	remotes: string[];
+	/** For example 'origin/main'; null when the branch has none. */
+	upstream: string | null;
+	/** Commits on HEAD not on the upstream (with no upstream: not on any remote); 0 while HEAD has no commit. */
+	ahead: number;
+}
+
+/**
+ * The user's own `git`, run on the vault folder (design section 12, M5a decisions). Core reaches Git only through
+ * this port; the Node implementation uses simple-git. Paths in and out are vault-relative POSIX.
+ */
+export interface GitRunner {
+	/** False when git can't be run (not installed, not on PATH). Never throws. */
+	installed(): Promise<boolean>;
+	/** Null when the vault folder isn't inside a Git repository. */
+	repo(): Promise<GitRepo | null>;
+	/** Working-tree changes under the vault folder against HEAD; untracked files count as added. */
+	changes(): Promise<GitChange[]>;
+	/** What a commit would record under the vault folder. */
+	staged(): Promise<GitChange[]>;
+	isIgnored(path: string): Promise<boolean>;
+	/** Commits that touched the vault folder before the first commit that added stillcrypt.json (all of them if none did). */
+	commitsBeforeSetup(): Promise<number>;
+	/** Stages every change under the vault folder, and nothing outside it. */
+	addAll(): Promise<void>;
+	/**
+	 * For each path, its staged size and up to maxBytes of its staged content, read in one pass that keeps only
+	 * the heads (memory rule). A file over readLimit gets head null: its content isn't read at all. A path with
+	 * no staged content is left out of the map.
+	 */
+	stagedHeads(paths: string[], maxBytes: number, readLimit: number): Promise<Map<string, { head: Uint8Array | null; size: number }>>;
+	unstage(paths: string[]): Promise<void>;
+	/** Commits the index; resolves to the short hash. */
+	commit(subject: string, body: string): Promise<string>;
+	/** Pushes to the upstream, or with none sets origin/<branch> as the upstream. Resolves to the target, e.g. 'origin/main'. */
+	push(): Promise<string>;
+}

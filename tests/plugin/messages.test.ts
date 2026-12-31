@@ -5,6 +5,13 @@ import { describeError, PanelError } from '../../src/plugin/messages';
 const err = (code: ConstructorParameters<typeof StillCryptError>[0], message = 'x', paths: string[] = []) => new StillCryptError(code, message, paths);
 
 describe('describeError', () => {
+	it('commit refusals (M5a)', () => {
+		expect(describeError(err('NOT_LOCKED'), null)).toBe('Lock the vault first. Commit and push work only on a locked vault.');
+		expect(describeError(err('STAGED_PLAINTEXT', 'x', ['New.md', 'Old.md']), null)).toBe(
+			'These files would have been committed as plaintext, so nothing was committed: New.md, Old.md. Lock the vault and try again.',
+		);
+	});
+
 	it('a wrong password', () => {
 		expect(describeError(err('WRONG_PASSWORD'), null)).toBe('Wrong password. Nothing was changed.');
 	});

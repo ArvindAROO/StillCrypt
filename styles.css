@@ -174,7 +174,8 @@
 	font-size: var(--font-ui-small);
 }
 
-.stillcrypt-forget {
+.stillcrypt-forget,
+.stillcrypt-git-files-toggle {
 	padding: 0;
 	height: auto;
 	border: 0;
@@ -186,7 +187,7 @@
 	cursor: pointer;
 }
 
-/* This vault, This device and Change password. */
+/* Git, This vault, This device and Change password. */
 .stillcrypt-section {
 	border-top: 1px solid var(--background-modifier-border);
 	margin-top: var(--size-4-4);
@@ -264,4 +265,47 @@
 
 .stillcrypt-hidden {
 	display: none !important;
+}
+
+/* The Git section (design section 12, M5a decisions): outlined buttons, so Lock stays the main one. */
+.stillcrypt-git-buttons {
+	display: flex;
+	gap: var(--size-4-2);
+	margin: var(--size-4-2) 0 var(--size-4-1);
+}
+
+.stillcrypt-git-buttons > div {
+	flex: 1;
+}
+
+.stillcrypt-git-buttons button {
+	width: 100%;
+}
+
+.stillcrypt-git-files {
+	margin: var(--size-4-1) 0 0;
+	padding-left: var(--size-4-4);
+	font-family: var(--font-monospace);
+	font-size: var(--font-ui-smaller);
+	color: var(--text-faint);
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+.stillcrypt-git-msg {
+	color: var(--text-error);
+	font-size: var(--font-ui-smaller);
+	margin-top: var(--size-4-1);
+}
+
+.stillcrypt-git-says {
+	font-family: var(--font-monospace);
+	font-size: var(--font-ui-smaller);
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+	background: var(--background-secondary);
+	border-radius: var(--radius-s);
+	padding: var(--size-4-2);
+	margin: var(--size-4-1) 0;
+	color: var(--text-muted);
 }

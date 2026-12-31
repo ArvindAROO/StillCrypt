@@ -1,16 +1,18 @@
 /**
- * The StillCrypt side panel (design section 13; the approved mockup, with the M4b decisions). It only
+ * The StillCrypt side panel (design section 13; the approved mockup, with the M4b and M5a decisions). It only
  * draws: what to show comes from status.ts and notices.ts, and every action goes through the session. After
  * every action the vault is scanned again, so the panel never takes its state from an outcome.
  */
-import { ItemView, Notice, setIcon, type WorkspaceLeaf } from 'obsidian';
+import { ItemView, Notice, setIcon, setTooltip, type WorkspaceLeaf } from 'obsidian';
 import { isValidPattern } from '../core/config/config';
+import { commitMessage } from '../core/git/changes';
 import type { VaultSettings } from '../core/ops/settings';
 import type { ProgressEvent } from '../core/txn/engine';
+import { gitFirstLine, gitHeadline, gitReason, pushReason, type GitStatus } from './git-status';
 import { shouldIdleLock } from './idle';
 import { describeError, STALE_KEY } from './messages';
 import { guardOpenFiles } from './note-guard';
-import { Dismissals, noticesFor, type Notice as Card } from './notices';
+import { Dismissals, gitNoticesFor, noticesFor, type Notice as Card } from './notices';
 import { isIdleMinutes, rememberConfig, type PluginData } from './plugin-data';
 import { describeProgress, progressFraction } from './progress';
 import type { FormInput, MainOutcome, OpName, RecoveryOutcome } from './session';
@@ -75,6 +77,26 @@ export class PanelView extends ItemView {
 	private fillEl!: HTMLElement;
 	private fileEl!: HTMLElement;
 	private footnoteEl!: HTMLElement;
+	private cancelEl!: HTMLButtonElement;
+
+	private gitStatus: GitStatus | null = null;
+	private gitError = '';
+	/** Git's words from the last failed push, until the next commit or push. */
+	private pushFailure: string | null = null;
+	private gitEl!: HTMLDetailsElement;
+	private gitSubEl!: HTMLElement;
+	private gitCardsEl!: HTMLElement;
+	private gitControlsEl!: HTMLElement;
+	private gitFields!: HTMLFieldSetElement;
+	private gitLineEl!: HTMLElement;
+	private gitFilesWrap!: HTMLElement;
+	private gitFilesToggle!: HTMLButtonElement;
+	private gitFilesEl!: HTMLElement;
+	private commitEl!: HTMLButtonElement;
+	private pushWrapEl!: HTMLElement;
+	private pushEl!: HTMLButtonElement;
+	private gitMsgEl!: HTMLElement;
+	private pushFailEl!: HTMLElement;
 
 	private vaultEl!: HTMLDetailsElement;
 	private vaultSubEl!: HTMLElement;
@@ -139,6 +161,15 @@ export class PanelView extends ItemView {
 			this.status = null;
 			this.error = e instanceof Error ? e.message : String(e);
 		}
+		// Lock and Unlock first: git can be slow in a big repository, and the Git section fills in after.
+		this.render();
+		try {
+			this.gitStatus = await session.gitStatus({ skipHistory: this.plugin.settings.historyDismissed });
+			this.gitError = '';
+		} catch (e) {
+			this.gitStatus = null;
+			this.gitError = e instanceof Error ? e.message : String(e);
+		}
 		this.render();
 	}
 
@@ -193,8 +224,9 @@ export class PanelView extends ItemView {
 		this.fillEl = this.progressEl.createDiv({ cls: 'stillcrypt-bar' }).createDiv({ cls: 'stillcrypt-bar-fill' });
 		this.fileEl = this.progressEl.createDiv({ cls: 'stillcrypt-hint' });
 		this.footnoteEl = this.progressEl.createDiv({ cls: 'stillcrypt-hint' });
-		const cancel = this.progressEl.createEl('button', { cls: 'stillcrypt-cancel', text: 'Cancel' });
+		const cancel = (this.cancelEl = this.progressEl.createEl('button', { cls: 'stillcrypt-cancel', text: 'Cancel' }));
 
+		this.buildGit(root);
 		this.buildVaultSettings(root);
 		this.buildDeviceSettings(root);
 		this.buildPasswd(root);
@@ -252,7 +284,7 @@ export class PanelView extends ItemView {
 		this.cardsEl.empty();
 		if (s) {
 			const notices = noticesFor({ status: s, rememberedSalt: this.plugin.settings.configSalt, recovery, pendingNewPassword: pending });
-			for (const n of this.dismissals.visible(notices, conflict ? 'recovering' : s.state)) this.drawCard(n);
+			for (const n of this.dismissals.visible(notices, conflict ? 'recovering' : s.state)) this.drawCard(n, this.cardsEl);
 		}
 
 		// Form. With the keys remembered there is nothing to type; setup and recovery still ask.
@@ -282,6 +314,7 @@ export class PanelView extends ItemView {
 		this.progressEl.toggleClass('stillcrypt-hidden', !this.busy);
 		this.renderProgress();
 
+		this.renderGit(s, conflict);
 		this.renderVaultSettings(s, conflict || recovering);
 		this.renderDeviceSettings();
 		this.renderPasswd(s, conflict || recovering);
@@ -526,13 +559,136 @@ export class PanelView extends ItemView {
 		await this.refresh();
 	}
 
+	private buildGit(root: HTMLElement): void {
+		const { details, sub } = this.section(root, 'git', 'Git');
+		details.open = true;
+		this.gitEl = details;
+		this.gitSubEl = sub;
+		this.gitCardsEl = details.createDiv({ cls: 'stillcrypt-git-cards' });
+		this.gitControlsEl = details.createDiv({ cls: 'stillcrypt-git-controls' });
+		const f = (this.gitFields = this.gitControlsEl.createEl('fieldset', { cls: 'stillcrypt-git-fields' }));
+		this.gitLineEl = f.createDiv({ cls: 'stillcrypt-hint stillcrypt-git-line' });
+		this.gitFilesWrap = f.createDiv();
+		this.gitFilesToggle = this.gitFilesWrap.createEl('button', { cls: 'stillcrypt-git-files-toggle', text: 'Show the commit message' });
+		this.gitFilesEl = this.gitFilesWrap.createEl('ul', { cls: 'stillcrypt-git-files stillcrypt-hidden' });
+		const buttons = f.createDiv({ cls: 'stillcrypt-git-buttons' });
+		this.commitEl = buttons.createDiv().createEl('button', { cls: 'stillcrypt-commit', text: 'Commit' });
+		this.pushWrapEl = buttons.createDiv({ cls: 'stillcrypt-push-wrap' });
+		this.pushEl = this.pushWrapEl.createEl('button', { cls: 'stillcrypt-push', text: 'Push' });
+		this.gitMsgEl = details.createDiv({ cls: 'stillcrypt-git-msg' });
+		this.pushFailEl = details.createDiv();
+
+		this.registerDomEvent(this.gitFilesToggle, 'click', () => {
+			const hide = !this.gitFilesEl.hasClass('stillcrypt-hidden');
+			this.gitFilesEl.toggleClass('stillcrypt-hidden', hide);
+			this.gitFilesToggle.setText(hide ? 'Show the commit message' : 'Hide the commit message');
+		});
+		this.registerDomEvent(this.commitEl, 'click', () => void this.onCommit());
+		this.registerDomEvent(this.pushEl, 'click', () => void this.onPush());
+	}
+
+	/** Where Push sends: the upstream, or origin/<branch> on the first push. */
+	private pushTarget(): string {
+		const g = this.gitStatus;
+		if (g?.kind !== 'repo') return 'the remote';
+		return g.repo.upstream ?? `origin/${g.repo.branch ?? ''}`;
+	}
+
+	private renderGit(s: VaultStatus | null, conflict: boolean): void {
+		const g = this.gitStatus;
+		this.gitSubEl.setText(g ? gitHeadline(g) : '');
+		this.gitCardsEl.empty();
+		if (g && s) for (const n of this.dismissals.visible(gitNoticesFor(g, this.plugin.settings.historyDismissed), conflict ? 'recovering' : s.state)) this.drawCard(n, this.gitCardsEl);
+		const reason = this.gitError || (g ? gitReason(g, { state: s?.state ?? null, busy: this.blocked, conflict }) : 'Reading the Git repository...');
+		const pushWhy = reason || (g ? pushReason(g) : '');
+		this.gitFields.disabled = reason !== '';
+		this.tooltip(this.gitControlsEl, reason);
+		this.pushEl.disabled = pushWhy !== '';
+		this.tooltip(this.pushWrapEl, reason === '' ? pushWhy : '');
+		this.gitLineEl.setText(reason || (g ? gitFirstLine(g) : ''));
+		const changes = !reason && g?.kind === 'repo' ? g.changes : [];
+		this.gitFilesWrap.toggleClass('stillcrypt-hidden', changes.length === 0);
+		this.gitFilesEl.empty();
+		if (changes.length > 0) {
+			const { subject, body } = commitMessage(changes);
+			for (const line of [subject, '', ...body.split('\n')]) this.gitFilesEl.createEl('li', { text: line });
+		}
+		this.gitMsgEl.toggleClass('stillcrypt-hidden', this.gitMsgEl.getText() === '');
+		this.pushFailEl.empty();
+		if (this.pushFailure !== null) {
+			const card = this.pushFailEl.createDiv({ cls: 'stillcrypt-card stillcrypt-card-err', attr: { 'data-notice': 'push-failed' } });
+			card.createDiv({ cls: 'stillcrypt-card-icon', text: '!' });
+			const body = card.createDiv();
+			body.createSpan({ cls: 'stillcrypt-card-title', text: 'The push failed' });
+			body.createEl('p', { text: 'Git said:' });
+			body.createEl('pre', { cls: 'stillcrypt-git-says', text: this.pushFailure });
+			const x = card.createEl('button', { cls: 'stillcrypt-card-close', attr: { 'aria-label': 'Dismiss' } });
+			setIcon(x, 'x');
+			x.addEventListener('click', () => {
+				this.pushFailure = null;
+				this.render();
+			});
+		}
+	}
+
+	/** A hover text on a wrapper (a disabled button gets no hover events of its own); none when there is nothing to say. */
+	private tooltip(el: HTMLElement, text: string): void {
+		if (text) setTooltip(el, text);
+		else el.removeAttribute('aria-label');
+	}
+
+	private setGitMessage(text: string): void {
+		this.gitMsgEl.setText(text);
+	}
+
+	private async onCommit(): Promise<void> {
+		const session = this.plugin.session;
+		if (!session || this.blocked) return;
+		this.setGitMessage('');
+		this.pushFailure = null;
+		this.busy = { label: 'Committing...', op: 'commit', event: null };
+		this.render();
+		let outcome;
+		try {
+			outcome = await session.commit();
+		} finally {
+			this.busy = null;
+		}
+		if (outcome.kind === 'nothing') new Notice('Nothing to commit.');
+		else if (outcome.kind === 'committed') {
+			const n = outcome.tooLarge.length;
+			const large = n > 0 ? ` ${files(n)} over 100 MiB ${n === 1 ? 'was' : 'were'} committed as plaintext: ${outcome.tooLarge.join(', ')}.` : '';
+			new Notice(`Committed ${outcome.sha}: ${outcome.subject}.${large}`);
+		} else this.setGitMessage(outcome.message);
+		await this.refresh();
+	}
+
+	private async onPush(): Promise<void> {
+		const session = this.plugin.session;
+		if (!session || this.blocked) return;
+		this.setGitMessage('');
+		this.pushFailure = null;
+		this.busy = { label: 'Pushing...', op: 'push', event: null };
+		this.render();
+		let outcome;
+		try {
+			outcome = await session.push();
+		} finally {
+			this.busy = null;
+		}
+		if (outcome.kind === 'pushed') new Notice(`Pushed ${outcome.commits} ${outcome.commits === 1 ? 'commit' : 'commits'} to ${outcome.target}.`);
+		else if (outcome.kind === 'push-failed') this.pushFailure = outcome.gitSays;
+		else this.setGitMessage(outcome.message);
+		await this.refresh();
+	}
+
 	private onProgress(op: OpName, event: ProgressEvent): void {
 		if (this.busy) this.busy = { ...this.busy, op: op === 'recover' ? this.busy.op : op, event };
 		this.renderProgress();
 	}
 
-	private drawCard(n: Card): void {
-		const card = this.cardsEl.createDiv({ cls: `stillcrypt-card stillcrypt-card-${n.tone}`, attr: { 'data-notice': n.id } });
+	private drawCard(n: Card, parent: HTMLElement): void {
+		const card = parent.createDiv({ cls: `stillcrypt-card stillcrypt-card-${n.tone}`, attr: { 'data-notice': n.id } });
 		card.createDiv({ cls: 'stillcrypt-card-icon', text: n.tone === 'info' ? 'i' : '!' });
 		const body = card.createDiv();
 		body.createSpan({ cls: 'stillcrypt-card-title', text: n.title });
@@ -548,6 +704,8 @@ export class PanelView extends ItemView {
 			setIcon(x, 'x');
 			x.addEventListener('click', () => {
 				this.dismissals.close(n.id);
+				// The history card closes for good on this device (design section 12, M5a decisions).
+				if (n.id === 'history') void this.plugin.saveSettings({ ...this.plugin.settings, historyDismissed: true });
 				this.render();
 			});
 		}
@@ -556,6 +714,17 @@ export class PanelView extends ItemView {
 	private renderProgress(): void {
 		const b = this.busy;
 		if (!b || !this.phaseEl) return;
+		const git = b.op === 'commit' || b.op === 'push';
+		this.cancelEl.toggleClass('stillcrypt-hidden', git);
+		if (git) {
+			// Git reports no sizes: no count and a full bar, and it can't be cancelled from the panel.
+			this.phaseEl.setText(b.op === 'commit' ? 'Committing' : `Pushing to ${this.pushTarget()}`);
+			this.countEl.setText('');
+			this.fileEl.setText('');
+			this.fillEl.setCssProps({ '--stillcrypt-progress': '100%' });
+			this.footnoteEl.setText('Git is running. The vault stays locked until it finishes.');
+			return;
+		}
 		const e = b.event;
 		const d = e ? describeProgress(b.op, e) : { phase: 'Preparing', count: '', file: '' };
 		this.phaseEl.setText(d.phase);

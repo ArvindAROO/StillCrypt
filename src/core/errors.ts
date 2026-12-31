@@ -22,7 +22,9 @@ export type StillCryptErrorCode =
 	| 'CHANGED'
 	| 'CANCELLED'
 	| 'BUSY'
-	| 'UNSAFE_WORKDIR';
+	| 'UNSAFE_WORKDIR'
+	| 'NOT_LOCKED'
+	| 'STAGED_PLAINTEXT';
 
 /**
  * The only error type core throws. Messages must never contain passwords, key

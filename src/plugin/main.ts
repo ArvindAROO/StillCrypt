@@ -5,6 +5,7 @@
  */
 import { apiVersion, debounce, FileSystemAdapter, Notice, Plugin, requireApiVersion } from 'obsidian';
 import { nodeFileStore } from '../node/fs-store';
+import { nodeGitRunner } from '../node/git-runner';
 import { nodeHost } from '../node/host';
 import { IdleClock, shouldIdleLock } from './idle';
 import { guardOpenFiles } from './note-guard';
@@ -34,7 +35,10 @@ export default class StillCryptPlugin extends Plugin {
 		if (!requireApiVersion(this.manifest.minAppVersion)) {
 			this.unavailable = `StillCrypt needs Obsidian ${this.manifest.minAppVersion} or newer; this is ${apiVersion}. Update Obsidian to use it. Nothing was changed.`;
 			new Notice(this.unavailable);
-		} else if (adapter instanceof FileSystemAdapter) this.session = new VaultSession(nodeFileStore(adapter.getBasePath()), nodeHost());
+		} else if (adapter instanceof FileSystemAdapter) {
+			const root = adapter.getBasePath();
+			this.session = new VaultSession(nodeFileStore(root), nodeHost(), nodeGitRunner(root));
+		}
 		else this.unavailable = 'StillCrypt needs the desktop app.';
 		if (this.session) this.session.remember = this.settings.remember;
 
@@ -98,8 +102,9 @@ export default class StillCryptPlugin extends Plugin {
 	/** The first time the plugin runs in this vault, the panel opens by itself, so it can be found even with the ribbon hidden. */
 	private async welcome(): Promise<void> {
 		if (this.settings.welcomed) return;
-		await this.openPanel();
+		// Saved first: the panel's first read waits on git, and the welcome happens once either way.
 		await this.saveSettings({ ...this.settings, welcomed: true });
+		await this.openPanel();
 	}
 
 	async saveSettings(next: PluginData): Promise<void> {

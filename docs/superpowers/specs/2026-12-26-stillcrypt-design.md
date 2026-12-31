@@ -20,13 +20,13 @@ It is a personal, open-source tool, not an enterprise product. Anyone holding th
 - All-or-nothing lock/unlock across the vault, with crash recovery.
 - Optional link/tag footer so the graph works while locked; renames made while locked carry into the note on unlock.
 - Permanent include/exclude rules for what gets encrypted.
-- Commit, or commit and push, from the panel, always committing a locked vault.
+- Commit and push from the panel, always committing a locked vault.
 - A read-only consistency check (fsck).
 - A published file format, test vectors, and standalone decryptors.
 
 **Non-goals (v1)**: mobile; Obsidian Sync; hiding filenames, folders or sizes; in-memory decryption (that's v2); sharing between users; secure erasure of old plaintext; three-way merging of a note edited on two machines (it becomes a conflict copy, see section 12); tamper resistance against someone with write access to the repo (personal use, so tampering is out of scope).
 
-**Later (after v1, owner's wish)**: encrypt or decrypt a single selected file, for example from the file menu. This deliberately creates a Mixed vault, so it must follow the Mixed-state rules in section 10: the Commit button locks it again before committing, and the pre-commit hook blocks it.
+**Later (after v1, owner's wish)**: encrypt or decrypt a single selected file, for example from the file menu. This deliberately creates a Mixed vault, so it must follow the Mixed-state rules in section 10: the Commit button locks it again before committing.
 
 **Anti-goals (a failure even if it "works")**
 - A note left half-written, or plaintext and ciphertext of the same note both lost.
@@ -86,7 +86,7 @@ src/core/          no 'obsidian' imports (ESLint no-restricted-imports enforces 
 src/node/          Node implementations: fs FileStore (fsync, rename), simple-git GitRunner
 src/plugin/        Obsidian layer: main.ts (lifecycle only), side panel ItemView,
                    modals, open-note guard, idle timer, device settings
-tools/             CLIs built from core with esbuild: stillcrypt-decrypt, stillcrypt-check
+tools/             CLIs built from core with esbuild: stillcrypt-decrypt, stillcrypt
 reference/python/  independent decryptor (uses `cryptography`), also generates test vectors
 docs/FORMAT.md     the file-format specification
 test-vectors/      fixed inputs and expected outputs, used by TS and Python tests
@@ -276,21 +276,20 @@ All operations go through one transaction engine in `core/txn`, with working fil
 
 ## 12. Git integration
 
-- **Commit** and **Commit and push** buttons, enabled when the vault is a Git repository (`simple-git` `checkIsRepo`).
+- **Commit** and **Push** buttons, separate (owner, 2026-12-31), enabled when the vault is a Git repository (`simple-git` `checkIsRepo`) and Locked.
 - **Flow**:
-  1. If any in-scope plaintext exists, run Lock.
-  2. Re-scan; refuse if any in-scope plaintext or a journal remains.
+  1. Only while the vault is Locked: Git never locks or unlocks (owner, 2026-12-31; see M5a decisions).
+  2. Re-scan; refuse if any in-scope plaintext or a journal exists.
   3. `git add -A -- <vault path>` (`.gitignore` is respected). Only the vault is staged, even when it sits inside a bigger repository *(designer's call)*.
-  4. If nothing is staged, say so and stop.
+  4. If nothing is staged, say so in a notice and stop.
   5. Commit.
-  6. Push if asked.
-  7. If the keys are remembered, unlock again; otherwise stay locked *(designer's call)*.
+  6. The vault stays locked. Push is its own button.
 - **Commit message** is built only from paths in `git status`: subject `StillCrypt: 3 changed, 1 added, 1 deleted`, body listing the paths. It never contains note contents and never uses AI.
 - Push errors (authentication, non-fast-forward) are shown as they come from git.
 - **Pull** (owner's decision): enabled only while the vault is Locked; runs `git pull --no-rebase`.
   - Repeatable encryption means a note unchanged on both machines has identical bytes on both, so it merges cleanly. Only notes edited on both machines conflict.
   - **Conflicting encrypted file** *(designer's call)*: keep the local version in place, write the remote version beside it as `<name> (remote conflict).md` (still encrypted), and commit the merge. The user compares the two after unlocking. Git can't merge ciphertext, and no library can either without the key.
-- **`.gitattributes`**: setup adds `* -text` *(designer's call)*, so Git never rewrites line endings. Without it, `core.autocrlf` on Windows would change stored bytes, breaking ENC-3 and corrupting small attachment containers that Git mistakes for text. If the file already has rules, setup shows the line to add instead of editing it.
+- **`.gitattributes`**: each commit from the panel first makes sure it has `* -text` (M5a decisions below) *(designer's call)*, so Git never rewrites line endings. Without it, `core.autocrlf` on Windows would change stored bytes, breaking ENC-3 and corrupting small attachment containers that Git mistakes for text. If the file already has rules, the panel shows the line to add instead of editing it.
 - **First use on a machine** (setup inspects the repository before creating anything):
 
 | Situation | What setup does |
@@ -299,13 +298,39 @@ All operations go through one transaction engine in `core/txn`, with working fil
 | The remote branch has a `stillcrypt.json` (vault already encrypted on another machine) | **Join**: `git fetch`, read salt and `check` from `origin/<branch>:stillcrypt.json`, ask for the existing password and verify it, write the config locally, Lock the local vault with that key, then Pull. Local notes that match the remote encrypt to identical bytes; only genuinely different notes become conflict copies |
 | The local vault already has locked files | Read the salt from their headers and ask for the existing password (section 9) |
 | The repository has plaintext history (commits from before StillCrypt) | Warn that **earlier commits stay readable** on the remote and in every clone; encryption protects only new commits. **Warn only** (owner's decision): explain the risk and point to `git filter-repo` or a new repository; never touch history |
-- **Optional pre-commit hook (ATM-8, should)**: refuses to overwrite an existing hook and shows how to chain it instead. Installs a hook that runs the `stillcrypt-check` CLI (built from core; needs Node). It blocks commits while a journal exists or in-scope plaintext exists, which also covers commits from other tools such as Obsidian Git.
+- **No pre-commit hook and no `stillcrypt-check` CLI** (owner's decision, 2026-12-31; ATM-8 dropped): StillCrypt protects what goes through its own buttons. Commits made from a terminal, Obsidian Git or other tools are the user's to manage.
 - **SCP-3 reworded**: the plugin makes no network requests itself; push is done by the user's own `git`.
 - **`stillcrypt.json` merge conflicts** (proposal, 2026-12-28; to settle in the M5 discussion):
   - `.gitattributes` marks `stillcrypt.json` `-merge`, so Git never writes conflict markers into it: this device's version stays in the folder and Git records the other side.
   - StillCrypt's own pull then merges it field by field. A setting changed on only one side is taken automatically; the same setting changed differently on both sides gets a card with the two choices. Settings only take effect at the next lock, so either choice is safe for the files.
   - A different salt or `check` means the other device changed the password, or was set up separately. StillCrypt stops and leaves the local vault as it was, and offers "use the other device's password": unlock with the old password, lock again under the other device's key (the join step above), then pull. Conflict copies under the old salt get the same treatment.
   - A pull made outside StillCrypt (Obsidian Git, a terminal) can still leave markers; the M4 card in section 13 covers that.
+
+### M5a decisions (owner, 2026-12-31)
+
+M5 is split like M4. **M5a** is commit and push from the panel, with the warnings that go with them. **M5b** is pull, conflict copies, first use on a second machine (join), the `stillcrypt.json` merge above, and restoring a deleted `stillcrypt.json` from Git history (section 9). The approved mockup (`docs/superpowers/mockups/2026-12-28-m4-side-panel.html`) shows the M5a states.
+
+- **Library: `simple-git`**, pinned to an exact version (4.3.0), with every package under it pinned through the lockfile, and `debug` pinned to 4.4.3 with npm `overrides` (4.4.2 was the malicious release of September 2025). Unlike the test tools it is bundled into `main.js`. It runs the user's installed `git` with arguments, never through a shell, and never sees keys or tokens: SSH keys and saved logins stay with `git` and the system. `isomorphic-git` was rejected because the plugin would do the network work and handle tokens itself. Git runs with `GIT_TERMINAL_PROMPT=0`, so a missing login fails with git's message instead of waiting for a terminal that isn't there, and each call has a timeout *(designer's call)*. Core talks to Git only through the `GitRunner` port (section 5).
+- **The Git section is always in the panel**, as a collapsible section like the others. When Git can't be used, everything in it is greyed out and hovering says why *(owner)*:
+  - `git` not installed or not found: "Git isn't installed on this computer, or StillCrypt can't find it."
+  - The vault isn't in a Git repository: "This vault isn't in a Git repository."
+  - No branch checked out, or a merge or rebase in progress: "Finish the merge or rebase in progress first." / "No branch is checked out."
+  - Only Push greyed, when there is no remote ("This repository has no remote to push to.") or nothing to push ("Nothing to push: every commit is already on origin/main.") *(owner)*. With a remote named `origin` but no upstream branch, the first push sets one (`git push -u origin <branch>`); with remotes but none named `origin` and no upstream, Push is greyed ("This branch has no upstream branch to push to.") *(designer's call)*.
+  - Everything greyed unless the vault is Locked: "Lock the vault first. Commit and push work only on a locked vault." *(owner)*. Also while a lock, unlock or Git command runs ("Wait for the current operation to finish.") and during a recovery conflict.
+  - The reason also replaces the section's first line, greyed, so it can be read without hovering *(designer's call)*.
+- **Commit flow** (section 12, **Flow**), with these details:
+  - **Git never locks or unlocks** *(owner)*: the lock and unlock part of the panel stays as it is, and the Git buttons work only on a Locked vault. After a commit or push the vault is still Locked.
+  - **Commit and Push are separate buttons** *(owner)*: Push sends the commits not yet on the remote, whether made by Commit or earlier. Commit with nothing to commit shows a notice, "Nothing to commit.", and changes nothing.
+  - Before staging, the scan must find no in-scope plaintext, no journal and no damaged or newer-format files, or nothing is staged.
+  - **Files over 100 MiB** in scope are committed as they are, as plaintext *(owner)*. The result names them: "2 files over 100 MiB were committed as plaintext: ...".
+  - Only the vault is staged: `git add -A -- <vault>`, then a plain `git commit`. Anything the user staged outside the vault folder themselves goes into that commit too; that is theirs to manage *(owner, 2026-12-31)*. (`git commit -- <vault>` isn't used: it would take the files from disk, not from what was checked.)
+  - **What is staged is checked, not just the disk** *(designer's call)*: after `git add`, every staged added or changed file the scope rules cover must be a StillCrypt file in the index itself (or over 100 MiB), else it is unstaged and nothing is committed ("These files would have been committed as plaintext, so nothing was committed: ... Lock the vault and try again."). This closes the gap where a note is created between the scan and `git add`. The op lock is held from the scan to the commit, so no lock or unlock can run in between.
+  - The section shows what a commit would contain: "3 changed, 1 added, 1 deleted", with "Show the commit message" for the full message (subject and the path list).
+  - Git's errors (no user name set, authentication, a rejected push) are shown as git reports them. A failed push keeps the commit and says so.
+- **`.gitattributes` before each commit** *(designer's call: at commit rather than at lock, since Git only reads it when files are added, and the CLI's lock then needs no Git)*: each commit from the panel first makes sure the vault's `.gitattributes` has `* -text`, creating the file if needed, as operations do for `.gitignore` (section 11). A file that exists without that line isn't edited; a card shows the line to add. `stillcrypt.json -merge` is added in M5b with the merge.
+- **The `.trash/`, history and `.gitattributes` cards are inside the Git section** *(owner)*, at its top, and show whatever the vault's state.
+- **`.trash/` warning** *(owner)*: when the vault is in a Git repository, `.trash/` exists and Git doesn't ignore it, a card says: "Deleted notes in .trash/ aren't encrypted. Obsidian keeps deleted notes there as plaintext, and Git will commit them. Add .trash/ to this vault's .gitignore, or empty the trash." Warning only; commit still runs.
+- **Plaintext history warning**: when commits that touched the vault folder exist from before the first commit that added `stillcrypt.json` (or no commit added it at all), a card says: "Earlier commits are still readable. This repository has 42 commits from before StillCrypt was set up. The notes in them stay readable on the remote and in every clone; encryption protects new commits only. To remove them, rewrite the history or start a new repository." Closing it hides it for this vault for good (plugin data) *(designer's call)*. Plaintext committed after setup by other tools isn't looked for: that would mean reading every file of every commit.
 
 ## 13. Side panel
 
@@ -323,7 +348,7 @@ The side panel is an `ItemView` in the right sidebar. Changes from the requireme
 | **Scope rules** | **Mode (exclude/include) plus a pattern list; vault setting (replaces "Excluded folders")** |
 | Remember until Obsidian closes | Off by default; device setting |
 | Lock after idle time | Off by default; minutes with no keyboard or mouse input in Obsidian; needs "Remember" |
-| **Commit / Commit and push / Pull** | **Section 12; Pull only while Locked** |
+| **Commit / Push / Pull** | **Section 12; all only while Locked** |
 | Check vault | Runs fsck and lists the results |
 | Change password | **Warns that a locked vault will be fully re-encrypted once. Hidden until the vault has a password** |
 | Export recovery key *(should)* | **Shows the derived root key (base32, grouped) after the password and a warning** |
@@ -447,8 +472,9 @@ Pass. The locked copies of Home and Project X keep the same outgoing note links 
 | ENC-10 | **Removed** (there is no key file). Replaced by: every locked file must be decryptable from itself plus the password |
 | SCP-1 | "Folders chosen by the user" becomes the scope rules (include/exclude globs) in `stillcrypt.json` |
 | SCP-3 | The plugin makes no network requests; push runs the user's `git` |
+| ATM-8 | **Removed** (owner, 2026-12-31): no pre-commit hook; only the panel's own Commit is guarded |
 | LNK footer | Embeds appear as plain links |
-| New GIT-1 | Commit and commit-and-push from the panel, always committing a locked vault, with path-only messages |
+| New GIT-1 | Commit and push from the panel, always committing a locked vault, with path-only messages |
 | New GIT-2 | Pull from the panel, only while Locked; conflicting encrypted files become conflict copies |
 | New GIT-3 | First use on a machine detects an already-encrypted remote and joins it with the existing salt and password |
 | New FMT-1 | Published FORMAT.md, test vectors, Node CLI decryptor, independent Python reference |

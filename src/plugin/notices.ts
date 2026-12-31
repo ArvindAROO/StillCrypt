@@ -4,6 +4,7 @@
  * be closed. No obsidian import: unit-tested in plain Node.
  */
 import type { ConfigField } from '../core/config/conflict';
+import type { GitStatus } from './git-status';
 import type { RecoveryBlock } from './session';
 import type { PanelState, VaultStatus } from './status';
 
@@ -19,7 +20,10 @@ export type NoticeId =
 	| 'unlocked'
 	| 'mixed'
 	| 'too-large'
-	| 'no-footer';
+	| 'no-footer'
+	| 'trash'
+	| 'history'
+	| 'gitattributes';
 
 export interface Notice {
 	id: NoticeId;
@@ -169,6 +173,40 @@ export function noticesFor(c: NoticeContext): Notice[] {
 	}
 	if (s.footerOff) {
 		out.push(note('no-footer', 'info', true, 'Links and tags are off', ['Whole notes are encrypted, and the graph shows no connections while the vault is locked.']));
+	}
+	return out;
+}
+
+/** The cards inside the Git section (design section 12, M5a decisions), in display order. */
+export function gitNoticesFor(g: GitStatus, historyDismissed: boolean): Notice[] {
+	if (g.kind !== 'repo') return [];
+	const out: Notice[] = [];
+	if (g.trashExposed) {
+		out.push(
+			note('trash', 'warn', true, "Deleted notes in .trash/ aren't encrypted", [
+				"Obsidian keeps deleted notes there as plaintext, and Git will commit them. Add .trash/ to this vault's .gitignore, or empty the trash.",
+			]),
+		);
+	}
+	if (g.plaintextHistory > 0 && !historyDismissed) {
+		const n = g.plaintextHistory;
+		out.push(
+			note('history', 'warn', true, 'Earlier commits are still readable', [
+				`This repository has ${n} ${plural(n, 'commit', 'commits')} from before StillCrypt was set up. The notes in them stay readable on the remote and in every clone; encryption protects new commits only. To remove them, rewrite the history or start a new repository.`,
+			]),
+		);
+	}
+	if (g.gitattributes === 'other-rules') {
+		out.push(
+			note(
+				'gitattributes',
+				'info',
+				true,
+				'Add a line to .gitattributes',
+				["This vault's .gitattributes has rules of its own, so StillCrypt didn't change it. Add this line so Git never changes the line endings of encrypted files:"],
+				['* -text'],
+			),
+		);
 	}
 	return out;
 }

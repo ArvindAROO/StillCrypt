@@ -150,8 +150,8 @@ export async function refreshPanels(): Promise<void> {
 	});
 }
 
-/** Opens one of the panel's collapsible sections: vault-settings, device-settings or passwd. */
-export async function openSection(name: 'vault-settings' | 'device-settings' | 'passwd'): Promise<void> {
+/** Opens one of the panel's collapsible sections. */
+export async function openSection(name: 'vault-settings' | 'device-settings' | 'passwd' | 'git'): Promise<void> {
 	const d = $(`details.stillcrypt-${name}`);
 	await d.waitForExist({ timeout: 10_000 });
 	if (!(await d.getProperty('open'))) await d.$('summary').click();
@@ -161,4 +161,21 @@ export async function openSection(name: 'vault-settings' | 'device-settings' | '
 /** textContent, not getText: the sidebar may still be animating, and getText reads that as empty. */
 export async function textOf(selector: string): Promise<string> {
 	return String(await $(selector).getProperty('textContent'));
+}
+
+/** Waits for an Obsidian notice (top right) whose text matches. */
+export async function waitForNotice(text: RegExp): Promise<void> {
+	let seen: string[] = [];
+	try {
+		await browser.waitUntil(
+			async () => {
+				seen = await browser.execute(() => Array.from(document.querySelectorAll('.notice')).map((n) => n.textContent ?? ''));
+				return seen.some((t) => text.test(t));
+			},
+			{ timeout: 15_000 },
+		);
+	} catch {
+		throw new Error(`no notice matching ${String(text)}; seen: ${JSON.stringify(seen)}`);
+	}
+	await pause();
 }

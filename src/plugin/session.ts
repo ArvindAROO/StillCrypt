@@ -1,11 +1,12 @@
 /**
  * The panel's operations (design sections 6, 11 and 13): lock, unlock, first setup, a new password at lock,
- * change password, saving the vault settings, recovery and cancel, on top of core. It holds no password
+ * change password, saving the vault settings, recovery and cancel, and commit and push (M5a), on top of core. It holds no password
  * between calls; with "Remember until Obsidian closes" on it holds the derived keys of the last operation
  * that used the password (M4b decisions). It never decides the panel's state from an outcome: the panel
  * re-reads the status after every call. No obsidian import.
  */
 import { StillCryptError } from '../core/errors';
+import { commitVault } from '../core/ops/commit';
 import { lockVault } from '../core/ops/lock';
 import type { AskPassword, ConfirmNewPassword, HeldKey } from '../core/ops/open-vault';
 import { changePassword } from '../core/ops/passwd';
@@ -13,13 +14,14 @@ import { saveVaultSettings, type VaultSettings } from '../core/ops/settings';
 import { toBase64 } from '../core/format/bytes';
 import type { OpContext } from '../core/ops/prepare';
 import { unlockVault } from '../core/ops/unlock';
-import type { FileStore, Host } from '../core/ports';
+import type { FileStore, GitRunner, Host } from '../core/ports';
 import type { ProgressEvent } from '../core/txn/engine';
 import { parseJournal } from '../core/txn/journal';
 import { JOURNAL_PATH } from '../core/txn/paths';
 import { recoverVault, type RecoverOptions } from '../core/txn/recover';
 import { CONFIG_PATH } from '../core/config/config';
 import { describeError, PanelError, STALE_KEY } from './messages';
+import { readGitStatus, type GitStatus } from './git-status';
 import { readStatus, type PanelState, type VaultStatus } from './status';
 
 export interface FormInput {
@@ -28,7 +30,7 @@ export interface FormInput {
 	confirm: string;
 }
 
-export type OpName = 'lock' | 'unlock' | 'recover' | 'passwd';
+export type OpName = 'lock' | 'unlock' | 'recover' | 'passwd' | 'commit' | 'push';
 
 /**
  * Why leaving conflicting files as they are can't finish a recovery: stillcrypt.json is among them (its staged
@@ -58,6 +60,15 @@ export interface PasswdForm {
 
 export type PasswdOutcome = { kind: 'changed'; reencrypted: number } | { kind: 'error'; message: string };
 
+export type CommitOutcome =
+	| { kind: 'nothing' }
+	| { kind: 'committed'; sha: string; subject: string; tooLarge: string[] }
+	| { kind: 'error'; message: string };
+
+export type PushOutcome = { kind: 'pushed'; commits: number; target: string } | { kind: 'push-failed'; gitSays: string } | { kind: 'error'; message: string };
+
+const NOT_LOCKED = 'Lock the vault first. Commit and push work only on a locked vault.';
+
 export type SaveOutcome = { kind: 'saved'; written: boolean } | { kind: 'error'; message: string };
 
 type Progress = (op: OpName, e: ProgressEvent) => void;
@@ -72,11 +83,22 @@ export class VaultSession {
 	private pending = false;
 	private key: HeldKey | null = null;
 	private rememberOn = false;
+	/** Git ran once: not asked again this session (installing it later needs a restart). */
+	private gitFound = false;
+	/** Commits from before setup, read once per session and again after a commit. */
+	private history: number | null = null;
+	private readonly git: GitRunner | null;
 
 	constructor(
 		private readonly store: FileStore,
 		private readonly host: Host,
-	) {}
+		git: GitRunner | null = null,
+	) {
+		this.git = git && {
+			...git,
+			installed: async () => (this.gitFound ||= await git.installed()),
+		};
+	}
 
 	get busy(): boolean {
 		return this.running !== null;
@@ -200,6 +222,48 @@ export class VaultSession {
 	saveSettings(update: (current: VaultSettings) => VaultSettings): Promise<SaveOutcome> {
 		if (this.running) return Promise.resolve({ kind: 'error', message: BUSY_MESSAGE });
 		return this.exclusive(async () => ({ kind: 'saved' as const, written: (await saveVaultSettings({ store: this.store, host: this.host }, update)).written }));
+	}
+
+	/** The Git section's view (design section 12, M5a decisions): read-only. */
+	async gitStatus(opts: { skipHistory: boolean }): Promise<GitStatus> {
+		if (!this.git) return { kind: 'no-git' };
+		const status = await readGitStatus(this.store, this.git, { skipHistory: opts.skipHistory, history: this.history });
+		if (status.kind === 'repo' && !opts.skipHistory) this.history = status.plaintextHistory;
+		return status;
+	}
+
+	/** Commit, only while Locked; one at a time with every other operation. Git never locks or unlocks. */
+	commit(): Promise<CommitOutcome> {
+		const git = this.git;
+		if (!git) return Promise.resolve({ kind: 'error', message: NOT_LOCKED });
+		if (this.running) return Promise.resolve({ kind: 'error', message: BUSY_MESSAGE });
+		return this.exclusive(async () => {
+			try {
+				const r = await commitVault({ store: this.store, host: this.host }, git);
+				this.history = null;
+				return r;
+			} catch (e) {
+				if (e instanceof StillCryptError || e instanceof PanelError) throw e;
+				throw new PanelError(`Git said: ${e instanceof Error ? e.message : String(e)}`);
+			}
+		});
+	}
+
+	/** Push the commits not yet on the remote, only while Locked; one at a time with every other operation. */
+	push(): Promise<PushOutcome> {
+		const git = this.git;
+		if (!git) return Promise.resolve({ kind: 'error', message: NOT_LOCKED });
+		if (this.running) return Promise.resolve({ kind: 'error', message: BUSY_MESSAGE });
+		return this.exclusive(async () => {
+			if ((await readStatus(this.store)).state !== 'locked') throw new PanelError(NOT_LOCKED);
+			const commits = (await git.repo())?.ahead ?? 0;
+			if (commits === 0) throw new PanelError('Nothing to push.');
+			try {
+				return { kind: 'pushed' as const, commits, target: await git.push() };
+			} catch (e) {
+				return { kind: 'push-failed' as const, gitSays: e instanceof Error ? e.message : String(e) };
+			}
+		});
 	}
 
 	/** Holds the keys an operation used, while Remember is on. */

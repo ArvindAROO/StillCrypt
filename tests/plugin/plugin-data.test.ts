@@ -5,7 +5,7 @@ import type { VaultStatus } from '../../src/plugin/status';
 const status = (salt: string | null) => ({ salt }) as VaultStatus;
 
 describe('plugin data', () => {
-	const DEFAULT = { version: 1, configSalt: null, remember: false, idleLock: false, idleMinutes: 15, welcomed: false };
+	const DEFAULT = { version: 1, configSalt: null, remember: false, idleLock: false, idleMinutes: 15, welcomed: false, historyDismissed: false };
 
 	it('anything unexpected gives the default', () => {
 		for (const raw of [undefined, null, 'x', [], { version: 2, configSalt: 'a' }]) {
@@ -18,8 +18,13 @@ describe('plugin data', () => {
 		expect(parsePluginData({ version: 1, configSalt: 'abc=' })).toEqual({ ...DEFAULT, configSalt: 'abc=' });
 	});
 
+	it('M4b data gives historyDismissed its default (M5a)', () => {
+		expect(parsePluginData({ version: 1, configSalt: null, welcomed: true })).toEqual({ ...DEFAULT, welcomed: true, historyDismissed: false });
+		expect(parsePluginData({ version: 1, historyDismissed: 'yes' }).historyDismissed).toBe(false);
+	});
+
 	it('a bad field resets only itself', () => {
-		const good = { version: 1, configSalt: 'abc=', remember: true, idleLock: true, idleMinutes: 30, welcomed: true };
+		const good = { version: 1, configSalt: 'abc=', remember: true, idleLock: true, idleMinutes: 30, welcomed: true, historyDismissed: true };
 		expect(parsePluginData(good)).toEqual(good);
 		for (const idleMinutes of [0, 1441, 2.5, '10', null]) expect(parsePluginData({ ...good, idleMinutes })).toEqual({ ...good, idleMinutes: 15 });
 		expect(parsePluginData({ ...good, configSalt: 5 })).toEqual({ ...good, configSalt: null });

@@ -5,6 +5,7 @@
  * - The device settings (design section 9): "Remember until Obsidian closes" and "Lock after idle time".
  *   They never reach stillcrypt.json, and no key or password is ever kept here (ENC-8).
  * - welcomed: the panel has opened by itself once, on the plugin's first run in this vault.
+ * - historyDismissed: the "Earlier commits are still readable" card was closed for good (design section 12, M5a).
  */
 import type { VaultStatus } from './status';
 
@@ -16,12 +17,13 @@ export interface PluginData {
 	/** Whole minutes, 1 to 1440. */
 	idleMinutes: number;
 	welcomed: boolean;
+	historyDismissed: boolean;
 }
 
 export const DEFAULT_IDLE_MINUTES = 15;
 export const MAX_IDLE_MINUTES = 1440;
 
-const DEFAULT: PluginData = { version: 1, configSalt: null, remember: false, idleLock: false, idleMinutes: DEFAULT_IDLE_MINUTES, welcomed: false };
+const DEFAULT: PluginData = { version: 1, configSalt: null, remember: false, idleLock: false, idleMinutes: DEFAULT_IDLE_MINUTES, welcomed: false, historyDismissed: false };
 
 export const isIdleMinutes = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= MAX_IDLE_MINUTES;
 
@@ -39,6 +41,7 @@ export function parsePluginData(raw: unknown): PluginData {
 		idleLock: bool(o.idleLock, DEFAULT.idleLock),
 		idleMinutes: isIdleMinutes(o.idleMinutes) ? o.idleMinutes : DEFAULT.idleMinutes,
 		welcomed: bool(o.welcomed, DEFAULT.welcomed),
+		historyDismissed: bool(o.historyDismissed, DEFAULT.historyDismissed),
 	};
 }
 
