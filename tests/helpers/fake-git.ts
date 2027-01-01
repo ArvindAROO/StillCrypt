@@ -112,6 +112,10 @@ export function fakeGit(store: MemoryStore, opts: FakeGitOptions = {}): FakeGit 
 			calls.push(`isIgnored ${path}`);
 			return Promise.resolve(isIgnored(path));
 		},
+		ignored() {
+			calls.push('ignored');
+			return Promise.resolve([...ignored]);
+		},
 		commitsBeforeSetup() {
 			calls.push('commitsBeforeSetup');
 			if (opts.historyError) return Promise.reject(new Error(opts.historyError));

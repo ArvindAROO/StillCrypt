@@ -91,4 +91,4 @@
 
 - [ ] **Step 5: Manual check of the typed confirm** (not automatable, inquirer needs a TTY): `stillcrypt lock <tmp vault> --new-password`, typing two different passwords, exits 2 with "the two passwords differ" and changes nothing.
 
-- [ ] **Step 6: Hand over a commit message** to the owner; do not commit.
+- [ ] **Step 6: Hand over a commit message** to the maintainer; do not commit.

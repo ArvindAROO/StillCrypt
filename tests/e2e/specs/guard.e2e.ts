@@ -55,4 +55,30 @@ describe('the open-note guard (Review Focus 1)', () => {
 		await clickMain();
 		await waitForState('Locked');
 	});
+
+	it('an empty or wrong password never empties the open tabs; the right one does', async () => {
+		await browser.executeObsidian(({ app, obsidian }) => {
+			const leaf = app.workspace.getLeavesOfType('markdown').find((l) => l.view instanceof obsidian.MarkdownView && l.view.file?.path === 'Project X.md');
+			if (!leaf) throw new Error('Project X.md is not open');
+			const counter = window as unknown as { stillcryptEmptied: number };
+			counter.stillcryptEmptied = 0;
+			const setViewState = leaf.setViewState.bind(leaf);
+			leaf.setViewState = (state, result) => {
+				if (state.type === 'empty') counter.stillcryptEmptied++;
+				return setViewState(state, result);
+			};
+		});
+		const emptied = () => browser.execute(() => (window as unknown as { stillcryptEmptied: number }).stillcryptEmptied);
+		const saysError = (text: string) => browser.waitUntil(async () => (await errorText()) === text, { timeout: 15_000, timeoutMsg: `the panel never said "${text}"` });
+
+		await clickMain();
+		await saysError('Enter a password.');
+		await typePassword('wrong password!!');
+		await clickMain();
+		await saysError('Wrong password. Nothing was changed.');
+		assert.equal(await emptied(), 0);
+
+		await unlock();
+		assert.ok((await emptied()) > 0, 'the unlock saved and emptied the tab first');
+	});
 });

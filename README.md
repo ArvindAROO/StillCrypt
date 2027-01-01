@@ -78,6 +78,7 @@ Rules live in a small `stillcrypt.json` in the vault root, which is committed, s
 - **Patterns** are globs relative to the vault root (`*`, `**`, `?`, `[abc]`, `{a,b}`), matched case-sensitively. A folder name such as `Private` or `Private/` covers everything inside it. Characters like `( ) + @ |` are literal, so `Archive (2024)` works as written. Patterns starting with `!` are not allowed: use `include` mode instead.
 - **Markdown notes** are encrypted by default. With `"attachments": true`, every other in-scope file is encrypted too: images, PDFs, canvases, bases and anything else.
 - `.obsidian/`, `.git/`, dot-files and StillCrypt's own files are never encrypted.
+- Files Git ignores (and doesn't track) are left alone: they never reach a commit. A vault with `node_modules/` or a venv in `.gitignore` isn't slowed down by them. A file locked before it became ignored stays locked, and keeps its old password through a password change.
 - **Files over 100 MiB are never encrypted** and stay as plaintext; `stillcrypt status` lists them, and the plugin will warn about them. Exclude or move them if they shouldn't be in the vault. (GitHub rejects files that size anyway.)
 - Losing `stillcrypt.json` loses no data: every locked file carries what's needed to decrypt it.
 

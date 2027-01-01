@@ -52,7 +52,7 @@ jobs:
       - run: pip install -r reference/python/requirements.txt
       - run: python -m pytest -q reference/python
 
-  # Real Obsidian, on Linux, only when started by hand (owner's decision, 2026-12-29), so normal pushes download
+  # Real Obsidian, on Linux, only when started by hand (decided 2026-12-29), so normal pushes download
   # nothing. The tooling is untrusted (design section 16): read-only permissions, no secrets, no Obsidian account,
   # install scripts off (.npmrc), and every download checked against committed hashes.
   e2e:

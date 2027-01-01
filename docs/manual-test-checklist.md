@@ -1,6 +1,6 @@
 # Manual test checklist
 
-The same ground as the end-to-end tests (`tests/e2e/specs/`), checked by hand in Obsidian. Use it before a release, after an Obsidian update, or whenever the automated tests can't run. Kept alongside them by the owner's decision (2026-12-29).
+The same ground as the end-to-end tests (`tests/e2e/specs/`), checked by hand in Obsidian. Use it before a release, after an Obsidian update, or whenever the automated tests can't run. Kept alongside them (decided 2026-12-29).
 
 **Set up.** Copy `tests/e2e/vaults/basic/` to a new folder outside the repo, and open it with **Open folder as vault**. In Settings, Community plugins, turn on StillCrypt (build it first with `npm run build`, and copy `main.js`, `manifest.json` and `styles.css` into the vault's `.obsidian/plugins/stillcrypt/`). In Settings, Files and links, turn on **Automatically update internal links**. Never use a vault you care about.
 
@@ -19,6 +19,8 @@ Tick each line only when you saw what it says.
 ## Wrong and new passwords
 
 - [ ] While locked, a wrong password says "Wrong password. Nothing was changed." and the notes stay locked.
+- [ ] With a note open, pressing **Unlock** with no password or a wrong one leaves the note's tab as it is: it never empties and comes back.
+- [ ] In a vault that is a Git repository with `node_modules/` in `.gitignore` and a `README.md` inside it, the status counts don't include it, and a lock leaves it as plaintext.
 - [ ] While unlocked, a different password shows the card "This isn't the vault's current password." and a confirm field; nothing changes yet.
 - [ ] A confirmation that differs says "The two passwords differ." and changes nothing.
 - [ ] Typing in the password field again takes the card away.

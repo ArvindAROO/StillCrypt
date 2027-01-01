@@ -29,7 +29,7 @@ export async function unlockVault(ctx: OpContext, ask: AskPassword, options: Unl
 	return withVault(ctx, async ({ config, configStat, scan }) => {
 		if (scan.encrypted.length === 0) return { decrypted: 0, renamed: [], footerReports: [], key: null };
 
-		const v = await openVault(ctx.store, config, scan, ask, undefined, options.held);
+		const opened = await openVault(ctx.store, config, scan, ask, undefined, options.held);
 		const renamed: UnlockResult['renamed'] = [];
 		const footerReports: UnlockResult['footerReports'] = [];
 		const changes: Change[] = scan.encrypted.map((f) => {
@@ -38,7 +38,7 @@ export async function unlockVault(ctx: OpContext, ask: AskPassword, options: Unl
 				path: f.path,
 				expect: { size: f.size, mtimeMs: f.mtimeMs },
 				async produce(original) {
-					const { plaintext, footer } = await decryptFile(v.keys, f.path, original!);
+					const { plaintext, footer } = await decryptFile(opened.keys, f.path, original!);
 					let out = plaintext;
 					if (containerKindFor(f.path) === 'markdown') {
 						const r = applyFooterRenames(plaintext, footer, config.footer);
@@ -47,16 +47,16 @@ export async function unlockVault(ctx: OpContext, ask: AskPassword, options: Unl
 							renamed.push({ path: f.path, renames: r.renames.map(({ from, to }) => ({ from, to })) });
 						} else if (r.kind === 'report') footerReports.push({ path: f.path, reason: r.reason });
 					}
-					producedFp = await fingerprint(v.keys, out);
+					producedFp = await fingerprint(opened.keys, out);
 					return out;
 				},
 				async verify(staged) {
-					if (!bytesEqual(await fingerprint(v.keys, staged), producedFp!)) throw new Error('staged copy differs from the decrypted file');
+					if (!bytesEqual(await fingerprint(opened.keys, staged), producedFp!)) throw new Error('staged copy differs from the decrypted file');
 				},
 			};
 		});
-		if (configOutdated(config, v.kdf, v.check)) changes.push(configChange(configStat, { ...config, kdf: v.kdf, check: v.check }));
-		await runTransaction(ctx.store, 'unlock', v, changes, ctx);
-		return { decrypted: scan.encrypted.length, renamed, footerReports, key: { kdf: v.kdf, keys: v.keys, check: v.check } };
+		if (configOutdated(config, opened.kdf, opened.check)) changes.push(configChange(configStat, { ...config, kdf: opened.kdf, check: opened.check }));
+		await runTransaction(ctx.store, 'unlock', opened, changes, ctx);
+		return { decrypted: scan.encrypted.length, renamed, footerReports, key: { kdf: opened.kdf, keys: opened.keys, check: opened.check } };
 	});
 }

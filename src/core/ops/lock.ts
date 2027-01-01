@@ -1,6 +1,6 @@
 /**
  * Lock (design sections 9, 11): encrypt every in-scope plaintext file, one transaction. Locked files are
- * never re-encrypted (owner's decision) and files over MAX_ENCRYPT_BYTES stay as they are.
+ * never re-encrypted and files over MAX_ENCRYPT_BYTES stay as they are.
  */
 import { decryptFile, encryptFile } from '../file-codec';
 import { buildFooter } from '../footer/footer';
@@ -33,22 +33,22 @@ export async function lockVault(ctx: OpContext, ask: AskPassword, options: LockO
 		const tooLarge = scan.tooLarge.map((f) => f.path);
 		if (scan.toEncrypt.length === 0 && config.kdf && config.check) return { encrypted: 0, tooLarge, newPassword: false, setup: false, key: null };
 
-		const v = await openVault(ctx.store, config, scan, ask, options.confirmNewPassword ?? declineNewPassword, options.held);
+		const opened = await openVault(ctx.store, config, scan, ask, options.confirmNewPassword ?? declineNewPassword, options.held);
 		const changes: Change[] = scan.toEncrypt.map((f) => ({
 			path: f.path,
 			expect: { size: f.size, mtimeMs: f.mtimeMs },
 			async produce(original) {
 				const footer = f.kind === 'markdown' ? buildFooter(original!, config.footer).footer : null;
-				return encryptFile(v.keys, v.kdf, f.path, original!, footer);
+				return encryptFile(opened.keys, opened.kdf, f.path, original!, footer);
 			},
 			// Decrypting also recomputes the synthetic IV (ATM-2).
 			async verify(staged, beforeFp) {
-				const { plaintext } = await decryptFile(v.keys, f.path, staged);
-				if (!bytesEqual(await fingerprint(v.keys, plaintext), beforeFp!)) throw new Error('staged copy does not decrypt to the original');
+				const { plaintext } = await decryptFile(opened.keys, f.path, staged);
+				if (!bytesEqual(await fingerprint(opened.keys, plaintext), beforeFp!)) throw new Error('staged copy does not decrypt to the original');
 			},
 		}));
-		if (configOutdated(config, v.kdf, v.check)) changes.push(configChange(configStat, { ...config, kdf: v.kdf, check: v.check }));
-		await runTransaction(ctx.store, 'lock', v, changes, ctx);
-		return { encrypted: scan.toEncrypt.length, tooLarge, newPassword: v.newPassword, setup: v.setup, key: { kdf: v.kdf, keys: v.keys, check: v.check } };
+		if (configOutdated(config, opened.kdf, opened.check)) changes.push(configChange(configStat, { ...config, kdf: opened.kdf, check: opened.check }));
+		await runTransaction(ctx.store, 'lock', opened, changes, ctx);
+		return { encrypted: scan.toEncrypt.length, tooLarge, newPassword: opened.newPassword, setup: opened.setup, key: { kdf: opened.kdf, keys: opened.keys, check: opened.check } };
 	});
 }

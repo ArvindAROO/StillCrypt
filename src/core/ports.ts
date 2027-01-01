@@ -106,6 +106,11 @@ export interface GitRunner {
 	/** What a commit would record under the vault folder. */
 	staged(): Promise<GitChange[]>;
 	isIgnored(path: string): Promise<boolean>;
+	/**
+	 * What Git ignores and doesn't track under the vault folder, vault-relative: whole folders end in '/'. Empty when git
+	 * isn't installed or the vault isn't in a repository; any other failure throws git's words.
+	 */
+	ignored(): Promise<string[]>;
 	/** Commits that touched the vault folder before the first commit that added stillcrypt.json (all of them if none did). */
 	commitsBeforeSetup(): Promise<number>;
 	/** Stages every change under the vault folder, and nothing outside it. */

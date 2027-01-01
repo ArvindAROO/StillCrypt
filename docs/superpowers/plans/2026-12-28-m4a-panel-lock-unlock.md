@@ -10,7 +10,7 @@
 - progress weighted by bytes;
 - end-to-end tests in real Obsidian.
 
-It starts with the fixes from the review of `lock --new-password`, and ends with the modified-time probe, whose result goes to the owner.
+It starts with the fixes from the review of `lock --new-password`, and ends with the modified-time probe, whose result goes to the maintainer.
 
 **Architecture:**
 - **Core** changes are small: structured paths on errors, recovery refusing to skip `stillcrypt.json`, `setup` in the lock result, byte-level progress events, and a parser for a conflicted `stillcrypt.json`.
@@ -22,7 +22,7 @@ It starts with the fixes from the review of `lock --new-password`, and ends with
 
 **Tech Stack:** TypeScript (strict), vitest, the Obsidian API (types only). Dev only: WebdriverIO 10.2.0 with `wdio-obsidian-service` 3.5.0, mocha. No new runtime dependency.
 
-**Spec:** `docs/superpowers/specs/2026-12-26-stillcrypt-design.md` sections 6, 9, 10, 11 and 13 (panel, notices, new password at lock, missing and broken config, progress, too-large files) and 16 (end-to-end tests, and the safeguards for their tooling). Roadmap: "M4 split", "M4 checks to verify explicitly" and "M4 changes to M3 behaviour". UI reference: `docs/superpowers/mockups/2026-12-28-m4-side-panel.html` (approved by the owner; its "This vault", "This device" and "Change password" sections are M4b).
+**Spec:** `docs/superpowers/specs/2026-12-26-stillcrypt-design.md` sections 6, 9, 10, 11 and 13 (panel, notices, new password at lock, missing and broken config, progress, too-large files) and 16 (end-to-end tests, and the safeguards for their tooling). Roadmap: "M4 split", "M4 checks to verify explicitly" and "M4 changes to M3 behaviour". UI reference: `docs/superpowers/mockups/2026-12-28-m4-side-panel.html` (approved; its "This vault", "This device" and "Change password" sections are M4b).
 
 ## Global Constraints
 
@@ -31,7 +31,7 @@ It starts with the fixes from the review of `lock --new-password`, and ends with
   - `src/plugin/{status,notices,plugin-data,progress,messages,session}.ts`: no `obsidian` import, so vitest can load them.
   - Nothing under `src/` imports `webdriverio`, `@wdio/*`, `wdio-obsidian-*`, `obsidian-launcher` or `mocha` (a test enforces it).
 - **Dependencies.** No new runtime dependency. New dev dependencies are pinned to exact versions (no `^`): `@wdio/cli`, `@wdio/local-runner`, `@wdio/mocha-framework`, `@wdio/globals` at `10.2.0`; `wdio-obsidian-service` and `wdio-obsidian-reporter` at `3.5.0`; `mocha` `12.0.3`; `@types/mocha` `10.0.10`. The Android peers (`appium`, `appium-uiautomator2-driver`) are optional and not installed.
-- **The e2e tooling is untrusted** (design section 16): the Obsidian versions come from `tests/e2e/obsidian-versions.json` in this repo (service option `versionsUrl`), every download link in it starts with `https://github.com/obsidianmd/obsidian-releases/releases/download/`, the CI job has `permissions: contents: read`, no secrets and no `OBSIDIAN_EMAIL`/`OBSIDIAN_PASSWORD`, and CI checks after the build that `main.js` doesn't contain `wdio` or `obsidian-launcher`. Also (owner's decision, 2026-12-28):
+- **The e2e tooling is untrusted** (design section 16): the Obsidian versions come from `tests/e2e/obsidian-versions.json` in this repo (service option `versionsUrl`), every download link in it starts with `https://github.com/obsidianmd/obsidian-releases/releases/download/`, the CI job has `permissions: contents: read`, no secrets and no `OBSIDIAN_EMAIL`/`OBSIDIAN_PASSWORD`, and CI checks after the build that `main.js` doesn't contain `wdio` or `obsidian-launcher`. Also (decided 2026-12-28):
   - **Exact pins.** Every e2e dev dependency is an exact version, with no `^` or `~`, in `package.json`; the lockfile pins everything they pull in by hash.
   - **No install scripts.** `.npmrc` gets `ignore-scripts=true`, so `npm install` and `npm ci` never run a package's install step, locally or in CI.
   - **Updates.** A version is taken only once it has been published for at least 14 days, and after reading what changed (the README says so).
@@ -41,7 +41,7 @@ It starts with the fixes from the review of `lock --new-password`, and ends with
 - **Copy.** Sentence case, ASCII only (three dots, not an ellipsis character), and the exact strings given in this plan where it gives them; elsewhere the mockup's wording. Counts say "file"/"files" (attachments can be in scope), with "1 file" and "N files".
 - **Styles.** In `styles.css`, with Obsidian's variables (`--text-muted`, `--background-modifier-border`, `--interactive-accent`, `--text-error`, `--text-warning`, `--text-success`). No inline styles (the `obsidianmd` lint rules forbid them). CSS classes start with `stillcrypt-`.
 - **Desktop only.** If `app.vault.adapter` isn't a `FileSystemAdapter`, the panel says "StillCrypt needs the desktop app." and does nothing else.
-- **Commits.** Work on `main`. The owner commits; each task's commit step gives the message only. Never commit `logs_*.zip`.
+- **Commits.** Work on `main`. The maintainer commits; each task's commit step gives the message only. Never commit `logs_*.zip`.
 
 ## Review Focus
 
@@ -379,13 +379,13 @@ It starts with the fixes from the review of `lock --new-password`, and ends with
 - [ ] **Step 3: Implement**
   - Before installing, confirm that none of the top-level packages has an install script (`npm view <pkg> scripts`), and that each pinned version is at least 14 days old (`npm view <pkg> time`).
   - Add `ignore-scripts=true` to `.npmrc` first, then install with `npm install --save-exact --save-dev ...`.
-  - List the transitive packages that have an install script (`npm query ':attr(scripts, [install])'`, or read the lockfile), and put that list in the final report. `classic-level` (the Level project's LevelDB binding, used by `obsidian-launcher`) is known to have one. Check that it loads its prebuilt binary without its install step on macOS arm64 and Linux x64. If it doesn't, stop and tell the owner; never turn install scripts back on silently.
+  - List the transitive packages that have an install script (`npm query ':attr(scripts, [install])'`, or read the lockfile), and put that list in the final report. `classic-level` (the Level project's LevelDB binding, used by `obsidian-launcher`) is known to have one. Check that it loads its prebuilt binary without its install step on macOS arm64 and Linux x64. If it doesn't, stop and tell the maintainer; never turn install scripts back on silently.
   - Add `scripts/e2e-fetch.mjs`, run as `npm run e2e:fetch`. It downloads both Obsidian versions and the matching ChromeDriver into `.obsidian-cache/` through `obsidian-launcher`'s download API or CLI (check which), then checks every downloaded file against `tests/e2e/downloads.sha256`. A file with no recorded hash fails unless `--record` is passed; `--record` appends its hash and prints it. `test:e2e` is `node scripts/e2e-fetch.mjs && wdio run ./wdio.conf.mts`, not a `pre` script, because `ignore-scripts` also skips `pre` and `post` scripts.
   - `ignore-scripts` also skips the `version` lifecycle script that `npm version` uses to run `version-bump.mjs`. Say in the README's "Dependencies" note that a version bump is `npm version <x> --ignore-scripts=false`, and ledger it.
-  - Record the hashes once on the owner's Mac (macOS arm64) and once in CI (Linux x64; the job prints them for the owner to commit), and commit them.
+  - Record the hashes once on a Mac (macOS arm64) and once in CI (Linux x64; the job prints them for the maintainer to commit), and commit them.
   - README: a short "Dependencies" note with the 14-day rule and `ignore-scripts`.
   - Write the config, the versions file and the fixture vault.
-  - CI: add a job `e2e` that runs only when started by hand (`workflow_dispatch`; owner's decision, 2026-12-29) (`runs-on: ubuntu-latest`, `needs: test`, `permissions: contents: read`, no `env` secrets). Steps:
+  - CI: add a job `e2e` that runs only when started by hand (`workflow_dispatch`; decided 2026-12-29) (`runs-on: ubuntu-latest`, `needs: test`, `permissions: contents: read`, no `env` secrets). Steps:
     - checkout, setup-node 24 with the npm cache, `npm ci`, `npm run build`;
     - the `main.js` check `! grep -qE 'wdio|obsidian-launcher' main.js`;
     - `actions/cache@v4` on `.obsidian-cache`, keyed `obsidian-${{ hashFiles('tests/e2e/obsidian-versions.json') }}`;
@@ -492,8 +492,8 @@ It starts with the fixes from the review of `lock --new-password`, and ends with
   Expected: it finishes, and prints the four results for both cases.
 
 - [ ] **Step 3: Docs**
-  - Roadmap "M4 checks to verify explicitly" #1: add the results and the date, and leave the decision to the owner.
-  - `docs/manual-test-checklist.md` (owner's decision, 2026-12-29): the by-hand checks in Obsidian that mirror the e2e specs (setup, lock, unlock, wrong password, new password, typing then locking, quitting mid-lock, each notice, the graph while locked, a rename while locked), each with what to look for. Kept even though the e2e tests exist.
+  - Roadmap "M4 checks to verify explicitly" #1: add the results and the date, and leave the decision to the maintainer.
+  - `docs/manual-test-checklist.md` (decided 2026-12-29): the by-hand checks in Obsidian that mirror the e2e specs (setup, lock, unlock, wrong password, new password, typing then locking, quitting mid-lock, each notice, the graph while locked, a rename while locked), each with what to look for. Kept even though the e2e tests exist.
   - README: a "Using the plugin" section (open the panel from the ribbon or the command palette; first setup; lock; unlock; what the cards mean) and how to run `npm run test:e2e` locally.
 
 - [ ] **Step 4: Run everything**

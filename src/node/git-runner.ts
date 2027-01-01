@@ -13,6 +13,7 @@ import { dirname, join } from 'node:path';
 // Node's own timers: this file runs in Node (and in Obsidian's renderer through Node), never in a popout window.
 import { clearTimeout, setTimeout } from 'node:timers';
 import { simpleGit, type SimpleGit } from 'simple-git';
+import { StillCryptError } from '../core/errors';
 import type { GitChange, GitRepo, GitRunner, MergeResult, UnmergedPath } from '../core/ports';
 
 /**
@@ -189,14 +190,16 @@ export function nodeGitRunner(vaultPath: string, opts: GitRunnerOptions = {}): G
 		return { unmerged, outside };
 	};
 
+	const installed = async (): Promise<boolean> => {
+		try {
+			return (await git.version()).installed;
+		} catch {
+			return false;
+		}
+	};
+
 	return {
-		async installed() {
-			try {
-				return (await git.version()).installed;
-			} catch {
-				return false;
-			}
-		},
+		installed,
 
 		async repo(): Promise<GitRepo | null> {
 			let inside: string;
@@ -239,6 +242,19 @@ export function nodeGitRunner(vaultPath: string, opts: GitRunnerOptions = {}): G
 			return nameStatus(await raw(['diff', '--cached', '--name-status', '-z', '--no-renames', '--relative', '--', '.']));
 		},
 
+		async ignored() {
+			if (!(await installed())) return [];
+			try {
+				// Relative to the vault folder, untracked only: a tracked file stays in every commit even when it matches.
+				return fields(await git.raw(['ls-files', '--others', '--ignored', '--exclude-standard', '--directory', '-z']));
+			} catch (e) {
+				const said = gitMessage(e);
+				if (/not a git repository/i.test(said.message)) return [];
+				// Guessing would be worse either way: encrypt what Git ignores, or leave out what it commits.
+				throw new StillCryptError('GIT_IGNORED', `Git couldn't list the files it ignores, so nothing was changed. Git said: ${said.message}`);
+			}
+		},
+
 		async isIgnored(path) {
 			// check-ignore prints the path when it is ignored and exits 1 (an error to simple-git) when it isn't.
 			return (await maybe(['check-ignore', '--', path])) !== null;
@@ -275,25 +291,25 @@ export function nodeGitRunner(vaultPath: string, opts: GitRunnerOptions = {}): G
 			await catFile('--batch-check', wanted.map((w) => w.blob), (chunk) => void (listing += chunk.toString('utf8')));
 			const lines = listing.split('\n');
 			const read: Array<{ path: string; blob: string; size: number }> = [];
-			wanted.forEach((w, i) => {
-				const m = /^[0-9a-f]+ blob (\d+)$/.exec(lines[i] ?? '');
-				if (!m) return; // not a readable blob: left out, so it counts as plaintext
-				const size = Number(m[1]);
-				if (size > readLimit) out.set(w.path, { head: null, size });
-				else read.push({ ...w, size });
+			wanted.forEach((entry, i) => {
+				const match = /^[0-9a-f]+ blob (\d+)$/.exec(lines[i] ?? '');
+				if (!match) return; // not a readable blob: left out, so it counts as plaintext
+				const size = Number(match[1]);
+				if (size > readLimit) out.set(entry.path, { head: null, size });
+				else read.push({ ...entry, size });
 			});
 			if (read.length === 0) return out;
 
 			// One `cat-file --batch` stream: "<blob> blob <size>\n<content>\n" per object, keeping maxBytes of each.
-			let i = 0;
+			let next = 0; // the index in `read` of the next object git sends
 			let header: Buffer[] = [];
-			let left = -1; // content bytes still to come for read[i - 1]; -1 while a header is being read
+			let left = -1; // content bytes still to come for read[next - 1]; -1 while a header is being read
 			let newline = false;
 			let parts: Buffer[] = [];
 			let kept = 0;
 			const finish = () => {
-				const w = read[i - 1]!;
-				out.set(w.path, { head: new Uint8Array(Buffer.concat(parts)), size: w.size });
+				const current = read[next - 1]!;
+				out.set(current.path, { head: new Uint8Array(Buffer.concat(parts)), size: current.size });
 				left = -1;
 			};
 			await catFile('--batch', read.map((w) => w.blob), (chunk) => {
@@ -304,29 +320,29 @@ export function nodeGitRunner(vaultPath: string, opts: GitRunnerOptions = {}): G
 						at += 1;
 						finish();
 					} else if (left < 0) {
-						const nl = chunk.indexOf(10, at);
-						if (nl < 0) {
+						const newlineAt = chunk.indexOf(10, at);
+						if (newlineAt < 0) {
 							header.push(Buffer.from(chunk.subarray(at)));
 							return;
 						}
-						const line = Buffer.concat([...header, chunk.subarray(at, nl)]).toString('utf8');
+						const line = Buffer.concat([...header, chunk.subarray(at, newlineAt)]).toString('utf8');
 						header = [];
-						at = nl + 1;
-						const w = read[i++];
-						if (!w || line !== `${w.blob} blob ${w.size}`) throw new Error(`git cat-file answered "${line}"`);
-						left = w.size;
+						at = newlineAt + 1;
+						const object = read[next++];
+						if (!object || line !== `${object.blob} blob ${object.size}`) throw new Error(`git cat-file answered "${line}"`);
+						left = object.size;
 						parts = [];
 						kept = 0;
 						if (left === 0) newline = true;
 					} else {
-						const n = Math.min(left, chunk.length - at);
-						const k = Math.min(n, maxBytes - kept);
-						if (k > 0) {
-							parts.push(Buffer.from(chunk.subarray(at, at + k)));
-							kept += k;
+						const inChunk = Math.min(left, chunk.length - at);
+						const toKeep = Math.min(inChunk, maxBytes - kept);
+						if (toKeep > 0) {
+							parts.push(Buffer.from(chunk.subarray(at, at + toKeep)));
+							kept += toKeep;
 						}
-						at += n;
-						left -= n;
+						at += inChunk;
+						left -= inChunk;
 						if (left === 0) newline = true;
 					}
 				}

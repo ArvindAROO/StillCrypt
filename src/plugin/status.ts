@@ -23,6 +23,8 @@ export interface VaultStatus {
 	/** In-scope plaintext: what a lock would encrypt. */
 	plaintext: number;
 	encrypted: number;
+	/** Files turning "Encrypt attachments" on would add; 0 when it is on. */
+	attachmentsOff: number;
 	tooLarge: Array<{ path: string; size: number }>;
 	configPresent: boolean;
 	/** The config's salt (base64) when it has one. */
@@ -39,6 +41,7 @@ export interface VaultStatus {
 const empty = (over: Partial<VaultStatus>): VaultStatus => ({
 	state: 'unlocked',
 	plaintext: 0,
+	attachmentsOff: 0,
 	encrypted: 0,
 	tooLarge: [],
 	configPresent: true,
@@ -66,6 +69,7 @@ export async function readStatus(store: FileStore): Promise<VaultStatus> {
 		state,
 		plaintext: scan.toEncrypt.length,
 		encrypted: scan.encrypted.length,
+		attachmentsOff: scan.attachmentsOff,
 		tooLarge: scan.tooLarge.map((f) => ({ path: f.path, size: f.size })),
 		configPresent: present,
 		salt: config.kdf ? toBase64(config.kdf.salt) : null,

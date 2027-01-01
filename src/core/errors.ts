@@ -31,7 +31,9 @@ export type StillCryptErrorCode =
 	| 'TRASH_FAILED'
 	| 'CONFIG_PRESENT'
 	| 'NOT_IN_HISTORY'
-	| 'CONFIG_MISMATCH';
+	| 'CONFIG_MISMATCH'
+	/** Git couldn't say which files it ignores, so the vault walk can't be trusted. */
+	| 'GIT_IGNORED';
 
 /**
  * The only error type core throws. Messages must never contain passwords, key

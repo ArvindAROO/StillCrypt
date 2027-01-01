@@ -6,6 +6,7 @@ const status = (over: Partial<VaultStatus> = {}): VaultStatus => ({
 	state: 'unlocked',
 	plaintext: 3,
 	encrypted: 0,
+	attachmentsOff: 0,
 	tooLarge: [],
 	configPresent: true,
 	salt: 'c2FsdA==',

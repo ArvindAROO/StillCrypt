@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parsePluginData, rememberConfig } from '../../src/plugin/plugin-data';
+import { parseIdleMinutes, parsePluginData, rememberConfig } from '../../src/plugin/plugin-data';
 import type { VaultStatus } from '../../src/plugin/status';
 
 const status = (salt: string | null) => ({ salt }) as VaultStatus;
@@ -40,5 +40,15 @@ describe('plugin data', () => {
 		expect(next).toEqual({ ...DEFAULT, configSalt: 'abc=' });
 		expect(rememberConfig(next, status('abc='))).toBeNull();
 		expect(rememberConfig(next, status(null))).toBeNull();
+	});
+});
+
+describe('parseIdleMinutes: what the idle minutes field accepts', () => {
+	it.each(['1', '15', '1440', '0015'])('takes %j', (text) => {
+		expect(parseIdleMinutes(text)).toBe(Number(text));
+	});
+
+	it.each(['', '0', '1441', '1e3', '-10', '+3', '1.5', ' 5 ', '0x10', 'abc'])('refuses %j', (text) => {
+		expect(parseIdleMinutes(text)).toBeNull();
 	});
 });

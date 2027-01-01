@@ -5,7 +5,7 @@
  */
 import type { ConfigField } from '../core/config/conflict';
 import type { GitStatus } from './git-status';
-import type { RecoveryBlock } from './session';
+import type { RecoveryBlock, RecoveryState } from './session';
 import type { PanelState, VaultStatus } from './status';
 
 export type NoticeId =
@@ -40,7 +40,7 @@ export interface Notice {
 export interface NoticeContext {
 	status: VaultStatus;
 	rememberedSalt: string | null;
-	recovery: null | 'running' | { conflicts: string[]; blocked: RecoveryBlock };
+	recovery: RecoveryState;
 	pendingNewPassword: boolean;
 	/** The last commit with stillcrypt.json, when the file is missing (from the Git status). */
 	configInHistory?: { sha: string; date: string } | null;
@@ -99,7 +99,7 @@ export function noticesFor(c: NoticeContext): Notice[] {
 				false,
 				'Recovery needs you',
 				CONFLICT_BODY[c.recovery.blocked ?? 'files'],
-				c.recovery.conflicts,
+				[...c.recovery.conflicts],
 			),
 		);
 	}

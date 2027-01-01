@@ -9,7 +9,7 @@
 - the right words for a vault from a newer StillCrypt;
 - opening the panel by itself the first time the plugin runs.
 
-Modified times stay as they are (owner's decision, 2026-12-29).
+Modified times stay as they are (decided 2026-12-29).
 
 **Architecture:**
 - **Core** gains three small things:
@@ -32,7 +32,7 @@ Modified times stay as they are (owner's decision, 2026-12-29).
 - section 6, "Keys in memory";
 - section 9, "Device-only settings";
 - section 11, "Password change";
-- section 13: the table, "Vault settings only while unlocked", and **"M4b decisions (owner, 2026-12-29)"**, which this plan implements.
+- section 13: the table, "Vault settings only while unlocked", and **"M4b decisions (2026-12-29)"**, which this plan implements.
 
 Roadmap: "M4 split", and "To fix: a vault from a newer StillCrypt". UI reference: `docs/superpowers/mockups/2026-12-28-m4-side-panel.html`, its "This vault", "This device", "Change password" and remembered-password parts.
 
@@ -44,14 +44,14 @@ Roadmap: "M4 split", and "To fix: a vault from a newer StillCrypt". UI reference
   - The remembered key is a `HeldKey` in `VaultSession` memory only. Nothing keeps the password string after the call that used it.
   - Password fields are cleared after every attempt, as in M4a. The three Change password fields are cleared after every attempt too.
 - **Memory.** Every file is its own event (design section 5). `saveVaultSettings` scans with the existing streaming `scanVault`.
-- **Races** (owner: not minor). Every new action is refused while `session.busy` or `panel.busy`, and sets `panel.busy` before its first `await`: Change password, a settings save, `lockFromIdle`.
+- **Races** (not minor). Every new action is refused while `session.busy` or `panel.busy`, and sets `panel.busy` before its first `await`: Change password, a settings save, `lockFromIdle`.
 - **Copy.** Sentence case, ASCII only. Use the exact strings in this plan, else the mockup's.
 - **Styles.** In `styles.css`, with Obsidian variables and the `stillcrypt-` prefix. No inline styles.
 - **e2e.**
   - Specs never write the vault's `main.js`, `manifest.json` or `styles.css`: they are hard links to the repo's files.
   - Default runs on the newest Obsidian only.
   - The final check runs `E2E_VERSION=all` once, since this milestone adds Obsidian API use: `registerDomEvent` on popout windows, and `workspace.on('window-open')`.
-- **Commits.** Work on `main`. The owner commits; each task's commit step gives the message only. Never commit `logs/` or `logs_*.zip`.
+- **Commits.** Work on `main`. The maintainer commits; each task's commit step gives the message only. Never commit `logs/` or `logs_*.zip`.
 
 ## Review Focus
 

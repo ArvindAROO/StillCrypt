@@ -19,7 +19,7 @@
 
 **Tech Stack:** TypeScript (strict), vitest and fast-check. No new runtime dependency.
 
-**Spec:** `docs/superpowers/specs/2026-12-26-stillcrypt-design.md` sections 5, 6 (password check, keys), sections 9, 10 and 11. Roadmap: M3, split by the owner into M3a and M3b on 2026-12-28. The owner approved the M3b design on 2026-12-28, adding that ops must put `.stillcrypt/` into the vault's `.gitignore` now rather than in M5.
+**Spec:** `docs/superpowers/specs/2026-12-26-stillcrypt-design.md` sections 5, 6 (password check, keys), sections 9, 10 and 11. Roadmap: M3, split into M3a and M3b on 2026-12-28. The maintainer approved the M3b design on 2026-12-28, adding that ops must put `.stillcrypt/` into the vault's `.gitignore` now rather than in M5.
 
 ## Global Constraints
 
@@ -37,7 +37,7 @@
   - a journal exists, until recovery has run;
   - the password is wrong;
   - a new password is shorter than 12 characters, counted as code points of the NFC form;
-  - a file to be changed is read-only (owner-approved);
+  - a file to be changed is read-only (approved);
   - `.stillcrypt` or `.stillcrypt/staging` exists but isn't a real folder, for example a symlink;
   - another operation holds `op.lock`.
 - **Errors.** Refusals throw `StillCryptError` with a new code, one of `'WRONG_PASSWORD' | 'WEAK_PASSWORD' | 'NO_PASSWORD_SET' | 'VAULT_PROBLEMS' | 'RECOVERY_NEEDED' | 'READ_ONLY' | 'CHANGED' | 'CANCELLED' | 'BUSY' | 'UNSAFE_WORKDIR' | 'BAD_JOURNAL' | 'RECOVERY_CONFLICT'`. A message can name paths, but never passwords, keys or plaintext (ENC-8).
@@ -49,7 +49,7 @@
 - **Windows.**
   - `rename` retries on `EBUSY`, `EPERM` and `EACCES` 5 times, 100 ms apart, on `win32` only.
   - Fsyncing a folder is skipped on `win32` and ignored where the OS rejects it (`EISDIR`, `EINVAL`, `EPERM`).
-- **Commits.** Work happens on `main`, and nothing is committed without the owner's say-so. The commit steps record messages only.
+- **Commits.** Work happens on `main`, and nothing is committed without the maintainer's say-so. The commit steps record messages only.
 
 ## Review Focus
 
@@ -430,7 +430,7 @@
   - Design doc section 11:
     - config changes ride in the transaction, replacing `write-file-atomic` in the section 5 table;
     - read-only files are refused;
-    - every op (plugin and CLI) adds `.stillcrypt/` to `.gitignore` (owner, 2026-12-28);
+    - every op (plugin and CLI) adds `.stillcrypt/` to `.gitignore` (2026-12-28);
     - `passwd` keeps footers verbatim;
     - the journal records the fingerprint key's `kdf` and `check`.
   - README: add the commands to "Checking a vault from the command line", and update the roadmap row for M3.

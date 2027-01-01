@@ -1,5 +1,5 @@
 /**
- * Keeps .stillcrypt/ out of Git (owner, 2026-12-28): staging holds plaintext during an unlock, and
+ * Keeps .stillcrypt/ out of Git (2026-12-28): staging holds plaintext during an unlock, and
  * a crash can leave it behind until recovery runs. Every operation checks the vault's .gitignore
  * before it writes anything else, and appends the line if it is missing.
  */

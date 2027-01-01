@@ -10,7 +10,7 @@ import { StillCryptError } from '../core/errors';
 import { commitVault } from '../core/ops/commit';
 import { discardVault } from '../core/ops/discard';
 import { lockVault } from '../core/ops/lock';
-import type { AskPassword, ConfirmNewPassword, HeldKey } from '../core/ops/open-vault';
+import { assertStrongPassword, declineNewPassword, openVault, type AskPassword, type ConfirmNewPassword, type HeldKey } from '../core/ops/open-vault';
 import { changePassword } from '../core/ops/passwd';
 import { pullVault, type PullResult } from '../core/ops/pull';
 import { restoreConfig } from '../core/ops/restore-config';
@@ -23,7 +23,8 @@ import type { ProgressEvent } from '../core/txn/engine';
 import { parseJournal } from '../core/txn/journal';
 import { JOURNAL_PATH } from '../core/txn/paths';
 import { recoverVault, type RecoverOptions } from '../core/txn/recover';
-import { CONFIG_PATH } from '../core/config/config';
+import { CONFIG_PATH, readConfig } from '../core/config/config';
+import { scanVault } from '../core/state';
 import { summarize } from '../core/git/changes';
 import { describeError, PanelError, STALE_KEY } from './messages';
 import { readGitStatus, type GitStatus } from './git-status';
@@ -44,12 +45,21 @@ export type OpName = 'lock' | 'unlock' | 'recover' | 'passwd' | 'commit' | 'push
  */
 export type RecoveryBlock = null | 'config' | 'passwd';
 
+/** Recovery at startup: null when nothing is waiting, running, or waiting for the user because files changed. */
+export type RecoveryState = null | 'running' | { conflicts: readonly string[]; blocked: RecoveryBlock };
+
 export type MainOutcome =
 	| { kind: 'locked'; encrypted: number; newPassword: boolean; tooLarge: string[] }
 	| { kind: 'unlocked'; decrypted: number; renamed: number; footerReports: string[] }
 	| { kind: 'confirm-new-password' }
 	| { kind: 'recovery-conflict'; paths: string[]; blocked: RecoveryBlock }
 	| { kind: 'error'; message: string };
+
+/**
+ * The password check before the panel saves and empties the open tabs: 'go' carries the keys it checked (null when
+ * main has to find them itself: a remembered key, first setup, a new password, or an unfinished operation).
+ */
+export type CheckOutcome = { kind: 'go'; key: HeldKey | null } | { kind: 'confirm-new-password' } | { kind: 'error'; message: string };
 
 export type RecoveryOutcome =
 	| { kind: 'nothing' | 'rolled-back' }
@@ -85,6 +95,18 @@ export type RestoreOutcome = { kind: 'restored'; sha: string } | { kind: 'error'
 const NOT_LOCKED = 'Lock the vault first. Commit, pull and push work only on a locked vault.';
 const NO_GIT = "Git isn't installed on this computer, or StillCrypt can't find it.";
 const NO_TRASH = "StillCrypt can't reach the system trash here, so nothing was discarded.";
+
+/** What's wrong with a first password before anything is derived, or null. */
+function setupProblem(form: FormInput): string | null {
+	if (form.confirm === '') return 'Type the password again to confirm.';
+	if (form.confirm !== form.password) return 'The two passwords differ.';
+	try {
+		assertStrongPassword(form.password);
+	} catch (e) {
+		return describeError(e, null);
+	}
+	return null;
+}
 
 const gitSaid = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -177,13 +199,61 @@ export class VaultSession {
 	}
 
 	/**
+	 * The password check, read-only, before the panel saves and empties the open tabs (design section 11), so a
+	 * missing or wrong password never touches them. One at a time with every other operation.
+	 */
+	check(state: PanelState, form: FormInput): Promise<CheckOutcome> {
+		if (this.running) return Promise.resolve({ kind: 'error', message: BUSY_MESSAGE });
+		const remembered = state !== 'setup' && form.password === '' ? this.key : null;
+		if (form.password === '' && !remembered) return Promise.resolve({ kind: 'error', message: 'Enter a password.' });
+		if (state === 'setup') {
+			const problem = setupProblem(form);
+			return Promise.resolve(problem === null ? { kind: 'go', key: null } : { kind: 'error', message: problem });
+		}
+		return this.exclusive(async (): Promise<CheckOutcome> => {
+			const go: CheckOutcome = { kind: 'go', key: null };
+			if (await this.store.exists(JOURNAL_PATH)) return go;
+			const { config } = await readConfig(this.store);
+			const scan = await scanVault(this.store, config);
+			// As lockVault: nothing in plaintext and a password already set means the lock returns at once.
+			if (state !== 'locked' && scan.toEncrypt.length === 0 && config.kdf && config.check) return go;
+			if (remembered) {
+				const stale = (): Promise<never> => {
+					this.forget();
+					return Promise.reject(new PanelError(STALE_KEY));
+				};
+				await openVault(this.store, config, scan, stale, undefined, remembered);
+				return go;
+			}
+			const confirm: ConfirmNewPassword = (password) => {
+				if (!this.pending) return declineNewPassword(password);
+				if (password !== form.confirm) return Promise.reject(new PanelError('The two passwords differ.'));
+				return Promise.resolve(true);
+			};
+			try {
+				const opened = await openVault(this.store, config, scan, () => Promise.resolve(form.password), state === 'locked' ? undefined : confirm);
+				// A confirmed new password gets a new salt at the lock: nothing to hand over.
+				return { kind: 'go', key: opened.newPassword ? null : { kdf: opened.kdf, keys: opened.keys, check: opened.check } };
+			} catch (e) {
+				if (e instanceof StillCryptError && e.code === 'NOT_CURRENT_PASSWORD') {
+					this.pending = true;
+					return { kind: 'confirm-new-password' };
+				}
+				throw e;
+			}
+		});
+	}
+
+	/**
 	 * Lock when state is setup, unlocked or mixed; unlock when locked. Runs recovery (no password) first, as the
 	 * CLI does. With a key held and no password typed, the key is used; if it no longer fits, it is forgotten
-	 * and the outcome says so (core asks for a password only then).
+	 * and the outcome says so (core asks for a password only then). `checked` is the key check() passed, used
+	 * first; the typed password stays the fallback.
 	 */
-	main(state: PanelState, form: FormInput, onProgress: Progress): Promise<MainOutcome> {
+	main(state: PanelState, form: FormInput, onProgress: Progress, checked: HeldKey | null = null): Promise<MainOutcome> {
 		if (this.running) return Promise.resolve({ kind: 'error', message: BUSY_MESSAGE });
-		const held = state !== 'setup' && form.password === '' ? this.key : null;
+		const remembered = !checked && state !== 'setup' && form.password === '' ? this.key : null;
+		const held = checked ?? remembered;
 		if (form.password === '' && !held) return Promise.resolve({ kind: 'error', message: 'Enter a password.' });
 		const stale = (): Promise<never> => {
 			this.forget();
@@ -198,7 +268,7 @@ export class VaultSession {
 			}
 			const ctx = (op: OpName): OpContext => ({ store: this.store, host: this.host, signal, onProgress: (e) => onProgress(op, e) });
 			if (state === 'locked') {
-				const r = await unlockVault(ctx('unlock'), held ? stale : () => Promise.resolve(form.password), { held });
+				const r = await unlockVault(ctx('unlock'), remembered ? stale : () => Promise.resolve(form.password), { held });
 				this.keep(r.key);
 				return {
 					kind: 'unlocked',
@@ -207,7 +277,7 @@ export class VaultSession {
 					footerReports: r.footerReports.map((f) => f.path),
 				};
 			}
-			return this.lock(ctx('lock'), form, held, stale);
+			return this.lock(ctx('lock'), form, held, remembered ? stale : null);
 		});
 	}
 
@@ -379,11 +449,12 @@ export class VaultSession {
 		return this.recover(choice === 'skip' ? { skipConflicts: true } : { askPassword: () => Promise.resolve(choice.password) });
 	}
 
-	private async lock(ctx: OpContext, form: FormInput, held: HeldKey | null, stale: () => Promise<never>): Promise<MainOutcome> {
+	/** `stale` is set when the held key is a remembered one: no password was typed to fall back on. */
+	private async lock(ctx: OpContext, form: FormInput, held: HeldKey | null, stale: (() => Promise<never>) | null): Promise<MainOutcome> {
 		const ask: AskPassword = (setup) => {
-			if (held) return stale();
-			if (setup && form.confirm === '') return Promise.reject(new PanelError('Type the password again to confirm.'));
-			if (setup && form.confirm !== form.password) return Promise.reject(new PanelError('The two passwords differ.'));
+			if (stale) return stale();
+			const problem = setup ? setupProblem(form) : null;
+			if (problem !== null) return Promise.reject(new PanelError(problem));
 			return Promise.resolve(form.password);
 		};
 		const confirmNewPassword: ConfirmNewPassword = (password) => {

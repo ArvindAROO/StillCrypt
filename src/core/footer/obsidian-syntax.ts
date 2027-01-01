@@ -118,7 +118,7 @@ function analyse(text: string): BodyAnalysis {
 	code.sort((a, b) => a[0] - b[0]);
 
 	// %% comments are not excluded: Obsidian still counts the links and tags inside them
-	// (owner's decision, 2026-12-27: follow Obsidian). Code inside a comment is excluded above.
+	// (decided 2026-12-27: follow Obsidian). Code inside a comment is excluded above.
 	return { excluded: code, mdLinks };
 }
 
@@ -208,9 +208,9 @@ function bodyTags(text: string, excluded: readonly Range[], links: readonly Link
 
 /** Links (sorted by position) and tags (in order) of body text, from one parse. */
 export function scanBody(text: string, offset: number): { links: LinkRef[]; tags: string[] } {
-	const a = analyse(text);
-	const links = [...wikiLinks(text, offset, a.excluded), ...markdownLinks(text, offset, a)].sort((x, y) => x.start - y.start);
-	return { links, tags: bodyTags(text, a.excluded, links, offset) };
+	const analysis = analyse(text);
+	const links = [...wikiLinks(text, offset, analysis.excluded), ...markdownLinks(text, offset, analysis)].sort((x, y) => x.start - y.start);
+	return { links, tags: bodyTags(text, analysis.excluded, links, offset) };
 }
 
 /** Links in body text, sorted by position. Offsets are text index + `offset`. */

@@ -41,7 +41,7 @@ export const ATTACHMENT_MAGIC = 'stillcrypt-v1\n';
 
 /**
  * Plaintext files larger than this are never encrypted; lock leaves them as they are and lists them
- * (owner's decision, 2026-12-28). 100 MiB is also GitHub's limit for a single file.
+ * (decided 2026-12-28). 100 MiB is also GitHub's limit for a single file.
  */
 export const MAX_ENCRYPT_BYTES = 100 * 1024 * 1024;
 

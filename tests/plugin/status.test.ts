@@ -26,6 +26,11 @@ describe('readStatus', () => {
 		expect(s).toMatchObject({ state: 'setup', plaintext: 2, encrypted: 0, configPresent: false, salt: null, brokenConfig: null, problems: [] });
 	});
 
+	it('counts the files turning attachments on would add', async () => {
+		const s = await readStatus(memoryStore({ ...notes, 'x.png': 'png', 'y.pdf': 'pdf' }));
+		expect(s.attachmentsOff).toBe(2);
+	});
+
 	it('after a lock, it is locked with every note encrypted and the salt known', async () => {
 		const store = memoryStore(notes);
 		await lockVault(ctx(store), ask(PASSWORD));

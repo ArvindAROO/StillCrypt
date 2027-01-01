@@ -40,6 +40,8 @@ export interface ScanResult {
 	encrypted: Array<{ path: string; size: number; mtimeMs: number }>;
 	/** Locked files the rules no longer cover; they stay locked until the next unlock. */
 	encryptedOutOfScope: string[];
+	/** In-scope plaintext that isn't Markdown, up to MAX_ENCRYPT_BYTES: what turning attachments on would add (0 when on). */
+	attachmentsOff: number;
 	/** One per distinct (salt, iterations) among readable headers. */
 	kdfGroups: KdfGroup[];
 	problems: ScanProblem[];
@@ -63,6 +65,8 @@ export function describeProblem(p: ScanProblem): string {
 
 export async function scanVault(store: FileStore, config: VaultConfig): Promise<ScanResult> {
 	const scope = compileScope(config);
+	const withAttachments = config.attachments ? null : compileScope({ ...config, attachments: true });
+	let attachmentsOff = 0;
 	const toEncrypt: ScanResult['toEncrypt'] = [];
 	const tooLarge: ScanResult['tooLarge'] = [];
 	const encrypted: ScanResult['encrypted'] = [];
@@ -90,6 +94,7 @@ export async function scanVault(store: FileStore, config: VaultConfig): Promise<
 		if (!isLocked(path, head)) {
 			if (kind && entry.size > MAX_ENCRYPT_BYTES) tooLarge.push({ path, kind, size: entry.size });
 			else if (kind) toEncrypt.push({ path, kind, size, mtimeMs });
+			else if (withAttachments?.kindOf(path) === 'attachment' && entry.size <= MAX_ENCRYPT_BYTES) attachmentsOff++;
 			continue;
 		}
 		encrypted.push({ path, size, mtimeMs });
@@ -122,5 +127,5 @@ export async function scanVault(store: FileStore, config: VaultConfig): Promise<
 			: toEncrypt.length === 0
 				? 'locked'
 				: 'mixed';
-	return { state, toEncrypt, tooLarge, encrypted, encryptedOutOfScope, kdfGroups, problems };
+	return { state, toEncrypt, tooLarge, encrypted, encryptedOutOfScope, attachmentsOff, kdfGroups, problems };
 }

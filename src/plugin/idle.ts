@@ -4,6 +4,7 @@
  * would have to ask for the password. No obsidian import: unit-tested in plain Node.
  */
 import type { PluginData } from './plugin-data';
+import type { RecoveryState } from './session';
 import type { PanelState } from './status';
 
 export class IdleClock {
@@ -28,8 +29,8 @@ export interface IdleCheck {
 	/** An operation is running, in the session or the panel. */
 	busy: boolean;
 	state: PanelState | null;
-	/** The plugin's recovery state: anything but null means recovery is running or waiting. */
-	recovery: unknown;
+	/** Anything but null means recovery is running or waiting. */
+	recovery: RecoveryState;
 	idleMs: number;
 }
 

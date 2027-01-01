@@ -47,11 +47,11 @@ const bad = (field: string, why: string): StillCryptError => new StillCryptError
 
 function object(v: unknown, field: string, allowed: readonly string[]): Json {
 	if (v === null || typeof v !== 'object' || Array.isArray(v)) throw bad(field, 'must be an object');
-	const o = v as Json;
-	for (const key of Object.keys(o)) {
+	const obj = v as Json;
+	for (const key of Object.keys(obj)) {
 		if (!allowed.includes(key)) throw bad(field === 'config' ? key : `${field}.${key}`, 'unknown setting');
 	}
-	return o;
+	return obj;
 }
 
 function boolean(v: unknown, field: string, fallback: boolean): boolean {
@@ -78,10 +78,10 @@ export function isValidPattern(p: unknown): p is string {
 
 function scope(v: unknown): ScopeConfig {
 	if (v === undefined) return defaultConfig().scope;
-	const o = object(v, 'scope', ['mode', 'patterns']);
-	const mode = o.mode ?? 'exclude';
+	const scopeJson = object(v, 'scope', ['mode', 'patterns']);
+	const mode = scopeJson.mode ?? 'exclude';
 	if (mode !== 'exclude' && mode !== 'include') throw bad('scope.mode', 'must be "exclude" or "include"');
-	const patterns = o.patterns ?? [];
+	const patterns = scopeJson.patterns ?? [];
 	if (!Array.isArray(patterns)) throw bad('scope.patterns', 'must be a list of globs');
 	for (const p of patterns) {
 		if (!isValidPattern(p)) throw bad('scope.patterns', 'each glob must be non-empty, relative to the vault, without "\\" or "..", not start with "!" (use include mode instead), and be a valid glob');
@@ -90,9 +90,9 @@ function scope(v: unknown): ScopeConfig {
 }
 
 function kdf(v: unknown): KdfParams {
-	const o = object(v, 'kdf', ['salt', 'iterations']);
-	const salt = base64(o.salt, 'kdf.salt', 16);
-	const iterations = o.iterations;
+	const kdfJson = object(v, 'kdf', ['salt', 'iterations']);
+	const salt = base64(kdfJson.salt, 'kdf.salt', 16);
+	const iterations = kdfJson.iterations;
 	if (typeof iterations !== 'number') throw bad('kdf.iterations', 'must be a number');
 	try {
 		validateKdfParams({ salt, iterations });
@@ -109,17 +109,17 @@ export function parseConfig(bytes: Uint8Array): VaultConfig {
 	} catch {
 		throw bad('config', 'not valid JSON');
 	}
-	const o = object(json, 'config', ['version', 'kdf', 'check', 'scope', 'attachments', 'footer']);
-	if (o.version !== 1) throw bad('version', 'must be 1');
-	if ((o.kdf === undefined) !== (o.check === undefined)) throw bad(o.kdf === undefined ? 'kdf' : 'check', 'kdf and check must be set together');
-	const footer = o.footer === undefined ? undefined : object(o.footer, 'footer', ['links', 'tags']);
+	const configJson = object(json, 'config', ['version', 'kdf', 'check', 'scope', 'attachments', 'footer']);
+	if (configJson.version !== 1) throw bad('version', 'must be 1');
+	if ((configJson.kdf === undefined) !== (configJson.check === undefined)) throw bad(configJson.kdf === undefined ? 'kdf' : 'check', 'kdf and check must be set together');
+	const footer = configJson.footer === undefined ? undefined : object(configJson.footer, 'footer', ['links', 'tags']);
 	const defaults = defaultConfig();
 	return {
 		version: 1,
-		kdf: o.kdf === undefined ? null : kdf(o.kdf),
-		check: o.check === undefined ? null : base64(o.check, 'check', CHECK_LENGTH),
-		scope: scope(o.scope),
-		attachments: boolean(o.attachments, 'attachments', defaults.attachments),
+		kdf: configJson.kdf === undefined ? null : kdf(configJson.kdf),
+		check: configJson.check === undefined ? null : base64(configJson.check, 'check', CHECK_LENGTH),
+		scope: scope(configJson.scope),
+		attachments: boolean(configJson.attachments, 'attachments', defaults.attachments),
 		footer: {
 			links: boolean(footer?.links, 'footer.links', defaults.footer.links),
 			tags: boolean(footer?.tags, 'footer.tags', defaults.footer.tags),
@@ -128,16 +128,16 @@ export function parseConfig(bytes: Uint8Array): VaultConfig {
 }
 
 /** Fixed key order, 2-space indent, trailing LF: the same config always gives the same bytes. */
-export function serializeConfig(c: VaultConfig): Uint8Array {
-	const o: Json = { version: c.version };
-	if (c.kdf && c.check) {
-		o.kdf = { salt: toBase64(c.kdf.salt), iterations: c.kdf.iterations };
-		o.check = toBase64(c.check);
+export function serializeConfig(config: VaultConfig): Uint8Array {
+	const json: Json = { version: config.version };
+	if (config.kdf && config.check) {
+		json.kdf = { salt: toBase64(config.kdf.salt), iterations: config.kdf.iterations };
+		json.check = toBase64(config.check);
 	}
-	o.scope = { mode: c.scope.mode, patterns: [...c.scope.patterns] };
-	o.attachments = c.attachments;
-	o.footer = { links: c.footer.links, tags: c.footer.tags };
-	return utf8Encode(JSON.stringify(o, null, 2) + '\n');
+	json.scope = { mode: config.scope.mode, patterns: [...config.scope.patterns] };
+	json.attachments = config.attachments;
+	json.footer = { links: config.footer.links, tags: config.footer.tags };
+	return utf8Encode(JSON.stringify(json, null, 2) + '\n');
 }
 
 /** The vault's config, or the defaults when it has none. Throws BAD_CONFIG as parseConfig does. */

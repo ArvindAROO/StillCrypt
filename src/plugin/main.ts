@@ -6,20 +6,21 @@
 import { apiVersion, debounce, FileSystemAdapter, Notice, Plugin, requireApiVersion } from 'obsidian';
 import { nodeFileStore } from '../node/fs-store';
 import { nodeGitRunner } from '../node/git-runner';
+import { withGitIgnored } from '../node/git-ignored';
 import { nodeHost } from '../node/host';
 import { IdleClock, shouldIdleLock } from './idle';
+import { describeError } from './messages';
 import { guardOpenFiles } from './note-guard';
 import { PanelView, VIEW_TYPE } from './panel-view';
 import { parsePluginData, type PluginData } from './plugin-data';
-import { VaultSession, type RecoveryBlock, type RecoveryOutcome } from './session';
+import { VaultSession, type RecoveryOutcome, type RecoveryState } from './session';
 
 export default class StillCryptPlugin extends Plugin {
 	session: VaultSession | null = null;
 	/** Why the plugin can't work here, shown in the panel instead of the form; null when it can. */
 	unavailable: string | null = null;
 	settings: PluginData = parsePluginData(undefined);
-	/** Recovery at startup: running, or waiting for the user because files changed. */
-	recovery: null | 'running' | { conflicts: string[]; blocked: RecoveryBlock } = null;
+	recovery: RecoveryState = null;
 
 	private readonly refreshSoon = debounce(() => this.refreshPanels(), 2000, true);
 	/** Public for the end-to-end tests. */
@@ -41,7 +42,8 @@ export default class StillCryptPlugin extends Plugin {
 			const trash = async (path: string): Promise<void> => {
 				if (!(await adapter.trashSystem(path))) throw new Error("the system trash refused it");
 			};
-			this.session = new VaultSession(nodeFileStore(root), nodeHost(), nodeGitRunner(root), trash);
+			const git = nodeGitRunner(root);
+			this.session = new VaultSession(withGitIgnored(nodeFileStore(root), git), nodeHost(), git, trash);
 		}
 		else this.unavailable = 'StillCrypt needs the desktop app.';
 		if (this.session) this.session.remember = this.settings.remember;
@@ -140,15 +142,20 @@ export default class StillCryptPlugin extends Plugin {
 	private async recoverAtStartup(): Promise<void> {
 		if (!this.session) return;
 		this.recovery = 'running';
-		await this.refreshPanels();
-		// Tabs restored at startup may show files recovery is about to swap: guard them only when it will.
-		// A tab that can't be saved here holds nothing unsaved (nothing was typed yet), so recovery goes ahead.
-		const restore = (await this.session.hasUnfinishedOperation()) ? await guardOpenFiles(this.app).catch(() => null) : null;
 		let outcome: RecoveryOutcome;
+		// Everything after 'running' is inside the try: a read that throws ends as an error, never stuck on "Recovering".
 		try {
-			outcome = await this.session.recoverAtStartup();
-		} finally {
-			if (restore) await restore();
+			await this.refreshPanels();
+			// Tabs restored at startup may show files recovery is about to swap: guard them only when it will.
+			// A tab that can't be saved here holds nothing unsaved (nothing was typed yet), so recovery goes ahead.
+			const restore = (await this.session.hasUnfinishedOperation()) ? await guardOpenFiles(this.app).catch(() => null) : null;
+			try {
+				outcome = await this.session.recoverAtStartup();
+			} finally {
+				if (restore) await restore();
+			}
+		} catch (e) {
+			outcome = { kind: 'error', message: describeError(e, null) };
 		}
 		this.applyRecovery(outcome);
 		if (outcome.kind === 'error') new Notice(`StillCrypt couldn't finish an interrupted operation: ${outcome.message}`);

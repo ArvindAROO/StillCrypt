@@ -39,6 +39,31 @@ describe('Remember until Obsidian closes, and idle lock (design section 13, M4b 
 		assert.ok(allLocked());
 	});
 
+	it('the idle minutes field keeps digits only and puts back a value out of range', async () => {
+		await $('input.stillcrypt-idle').click();
+		// As typed: the input event strips what isn't a digit, the change event checks the range.
+		const enter = (text: string) =>
+			browser.execute((t) => {
+				const el = document.querySelector<HTMLInputElement>('input.stillcrypt-idle-minutes');
+				if (!el) throw new Error('no idle minutes field');
+				el.value = t;
+				el.dispatchEvent(new Event('input', { bubbles: true }));
+				el.dispatchEvent(new Event('change', { bubbles: true }));
+				return el.value;
+			}, text);
+		const saved = () =>
+			browser.executeObsidian(({ app }) => (app as unknown as { plugins: { plugins: Record<string, { settings: { idleMinutes: number } }> } }).plugins.plugins['stillcrypt']!.settings.idleMinutes);
+
+		assert.equal(await enter('1e3'), '13');
+		await browser.waitUntil(async () => (await saved()) === 13, { timeout: 10_000 });
+		assert.equal(await enter('2000'), '13');
+		assert.equal(await textOf('.stillcrypt-idle-msg'), 'Idle time is 1 to 1440 minutes. Kept 13.');
+		assert.equal(await saved(), 13);
+		assert.equal(await enter('20'), '20');
+		await browser.waitUntil(async () => (await saved()) === 20, { timeout: 10_000 });
+		assert.equal(await $('.stillcrypt-idle-msg').isDisplayed(), false);
+	});
+
 	it('idle lock does nothing without a remembered key', async () => {
 		await $('input.stillcrypt-idle').click();
 		await unlock();

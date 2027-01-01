@@ -384,3 +384,82 @@ describe('VaultSession: Remember, change password and settings (M4b)', () => {
 		});
 	});
 });
+
+describe('VaultSession.check: the password before open notes are touched', () => {
+	async function locked(): Promise<MemoryStore> {
+		const store = memoryStore(notes);
+		await lockVault(ctx(store), ask(PASSWORD));
+		return store;
+	}
+
+	it('refuses an empty password at once, reading nothing', async () => {
+		const store = await locked();
+		let reads = 0;
+		const read = store.read.bind(store);
+		store.read = (p) => {
+			reads++;
+			return read(p);
+		};
+		expect(await new VaultSession(store, host).check('locked', form(''))).toEqual({ kind: 'error', message: 'Enter a password.' });
+		expect(reads).toBe(0);
+	});
+
+	it('at setup, refuses a missing or different confirmation and a short password', async () => {
+		const s = new VaultSession(memoryStore(notes), host);
+		expect(await s.check('setup', form(PASSWORD))).toEqual({ kind: 'error', message: 'Type the password again to confirm.' });
+		expect(await s.check('setup', form(PASSWORD, OTHER))).toEqual({ kind: 'error', message: 'The two passwords differ.' });
+		expect(await s.check('setup', form('short', 'short'))).toMatchObject({ kind: 'error' });
+		expect(await s.check('setup', form(PASSWORD, PASSWORD))).toEqual({ kind: 'go', key: null });
+	});
+
+	it('refuses a wrong password on a locked vault, with nothing changed', async () => {
+		const store = await locked();
+		const before = snapshot(store);
+		expect(await new VaultSession(store, host).check('locked', form(OTHER))).toEqual({ kind: 'error', message: 'Wrong password. Nothing was changed.' });
+		expect(snapshot(store)).toEqual(before);
+	});
+
+	it('passes the right password with its keys, which main then uses', async () => {
+		const store = await locked();
+		const s = new VaultSession(store, host);
+		const checked = await s.check('locked', form(PASSWORD));
+		if (checked.kind !== 'go') throw new Error(`expected go, got ${checked.kind}`);
+		expect(checked.key).not.toBeNull();
+		// A wrong password in the form: only the checked keys can open it.
+		expect(await s.main('locked', form(OTHER), quiet, checked.key)).toMatchObject({ kind: 'unlocked', decrypted: 2 });
+	});
+
+	it('asks to confirm a password that is not the current one on an unlocked vault, then lets it through', async () => {
+		const store = await lockedThenUnlocked();
+		const s = new VaultSession(store, host);
+		expect(await s.check('unlocked', form(OTHER))).toEqual({ kind: 'confirm-new-password' });
+		expect(s.pendingNewPassword).toBe(true);
+		expect(await s.check('unlocked', form(OTHER, 'typo typo typo'))).toEqual({ kind: 'error', message: 'The two passwords differ.' });
+		expect(await s.check('unlocked', form(OTHER, OTHER))).toEqual({ kind: 'go', key: null });
+	});
+
+	it('refuses a remembered key that no longer fits, before any tab is touched', async () => {
+		const store = await locked();
+		const s = new VaultSession(store, host);
+		s.remember = true;
+		await s.main('locked', form(PASSWORD), quiet);
+		await lockVault(ctx(store), ask(PASSWORD));
+		await changePassword(ctx(store), () => Promise.resolve(PASSWORD), () => Promise.resolve(OTHER));
+		expect(await s.check('locked', form(''))).toEqual({ kind: 'error', message: STALE_KEY });
+		expect(s.keyHeld).toBe(false);
+	});
+
+	it('lets a lock with nothing to encrypt through without asking for a new password, as lock would', async () => {
+		const store = await locked();
+		const s = new VaultSession(store, host);
+		expect(await s.check('locked', form(OTHER))).toMatchObject({ kind: 'error' });
+		// Locked already, nothing in plaintext: lock returns at once, so no new-password round.
+		expect(await s.check('mixed', form(OTHER))).toEqual({ kind: 'go', key: null });
+		expect(s.pendingNewPassword).toBe(false);
+	});
+
+	it('lets an unfinished operation through, for main to recover under the guard', async () => {
+		const s = new VaultSession(await crashedLock(), host);
+		expect(await s.check('unlocked', form(PASSWORD))).toEqual({ kind: 'go', key: null });
+	});
+});

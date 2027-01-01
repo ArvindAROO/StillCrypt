@@ -20,7 +20,7 @@ export type CommitResult =
 			kind: 'committed';
 			sha: string;
 			subject: string;
-			/** In-scope plaintext over 100 MiB, committed as it is (owner's decision). */
+			/** In-scope plaintext over 100 MiB, committed as it is. */
 			tooLarge: string[];
 	  };
 

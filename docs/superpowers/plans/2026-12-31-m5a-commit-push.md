@@ -18,7 +18,7 @@
 - `simple-git` pinned exactly to `4.3.0`; `debug` pinned to `4.4.3` through npm `overrides`; no `^` or `~` on either. `.npmrc` keeps `ignore-scripts=true`.
 - Git runs with `GIT_TERMINAL_PROMPT=0` and `GIT_OPTIONAL_LOCKS=0` added to the inherited environment, arguments only (no shell), and a timeout on every call (120 s for push, 30 s for the rest).
 - The plugin makes no network requests itself; push is the user's `git`.
-- **Nothing reaches a real remote** (owner, 2026-12-31): tests and the dry run push only to bare repositories in local temporary folders. Never add a URL remote, never push the StillCrypt repository.
+- **Nothing reaches a real remote** (2026-12-31): tests and the dry run push only to bare repositories in local temporary folders. Never add a URL remote, never push the StillCrypt repository.
 - Git never locks or unlocks. Commit and Push are enabled only while the panel state is `locked`.
 - Messages never contain note contents, passwords or keys (ENC-8); they name paths at most. Git's own error text is shown as git wrote it.
 - e2e specs never write the vault's `main.js`, `manifest.json` or `styles.css` (hard links to the repo's files).
@@ -26,8 +26,8 @@
 
 ## Review Focus
 
-1. **A note created between the scan and `git add`** (a race the owner treats as never minor): the index check in `commitVault` must refuse it and unstage it. Test: the fake runner's `addAll` stages a plaintext in-scope blob that the scan never saw.
-2. **Vault inside a bigger repository**: paths from git are repo-relative and must become vault-relative, and only the vault folder is staged. Files the user staged outside it are their business (owner) and are not checked. Test: real-git integration test with the vault in a subfolder.
+1. **A note created between the scan and `git add`** (a race the maintainer treats as never minor): the index check in `commitVault` must refuse it and unstage it. Test: the fake runner's `addAll` stages a plaintext in-scope blob that the scan never saw.
+2. **Vault inside a bigger repository**: paths from git are repo-relative and must become vault-relative, and only the vault folder is staged. Files the user staged outside it are their business and are not checked. Test: real-git integration test with the vault in a subfolder.
 3. **File names with spaces, non-ASCII and leading dashes**: every git call uses `-z` output and passes paths after `--` or as `:path`. Test: integration test with `Daily/2026 12 31.md` and a non-ASCII name (allowed in test files by the ASCII rule).
 4. **Git missing, or a fresh `git init` with no commits** (unborn branch): status must not throw; Commit works; Push is greyed with nothing to push. Tests: integration tests with `PATH` emptied, and with an unborn branch.
 5. **A double click on Commit or Push**: the second click must not start a second git run. Test: session test calling `commit()` twice without awaiting; the second returns the busy message.
@@ -59,7 +59,7 @@ it('pins simple-git and debug exactly', () => {
 - [ ] **Step 2: Run it.** `npx vitest run tests/lint/deps.test.ts` -> FAIL (no simple-git).
 - [ ] **Step 3: Install.** Add `"overrides": { "debug": "4.4.3" }` to `package.json`, then `npm install --save-exact simple-git@4.3.0`. Read `npm ls simple-git debug --all` and confirm the tree is simple-git 4.3.0, `@kwsites/file-exists` 1.1.1, `@kwsites/promise-deferred` 1.1.1, `@simple-git/argv-parser` 3.1.3, `@simple-git/args-pathspec` 1.0.4, debug 4.4.3, and nothing else new. Confirm none has an `install`/`postinstall` script (`npm view <pkg>@<ver> scripts`).
 - [ ] **Step 4: Run it.** Expected: PASS. Then `npm test` -> all pass.
-- [ ] **Step 5: Commit** (owner commits; leave staged changes for the end-of-milestone message).
+- [ ] **Step 5: Commit** (the maintainer commits; leave staged changes for the end-of-milestone message).
 
 ### Task 2: Core Git port, change summary and commit message
 
@@ -290,7 +290,7 @@ push(): Promise<PushOutcome>;                                     // exclusive; 
 - [ ] **Step 1:** Write `git.e2e.ts`; run `npm run test:e2e -- --spec tests/e2e/specs/git.e2e.ts` -> FAIL (no Git section).
 - [ ] **Step 2:** Implement the panel, wiring and CSS from the mockup.
 - [ ] **Step 3:** `npm run test:e2e -- --spec tests/e2e/specs/git.e2e.ts` -> PASS; then `npm run test:e2e` (all specs, newest Obsidian) -> PASS.
-- [ ] **Step 4:** Docs: manual checklist gets a Git section (commit, nothing to commit, push, push greyed, greyed reasons, `.trash/` card, history card, `.gitattributes` card); README's Git part says what M5a does now and that Pull arrives in M5b; roadmap M5a marked done only after the owner commits.
+- [ ] **Step 4:** Docs: manual checklist gets a Git section (commit, nothing to commit, push, push greyed, greyed reasons, `.trash/` card, history card, `.gitattributes` card); README's Git part says what M5a does now and that Pull arrives in M5b; roadmap M5a marked done only after the maintainer commits.
 
 ## Closing checks
 
@@ -299,4 +299,4 @@ push(): Promise<PushOutcome>;                                     // exclusive; 
 - `E2E_VERSION=all npm run test:e2e` -> every spec on 1.13.4 and 1.16.2 passes.
 - ASCII checks from memory `ascii-only.md` -> no output.
 - One Opus whole-change review (superpowers:requesting-code-review's code-reviewer.md), with this plan's Review Focus.
-- Dry run: `sample-vault/` sits inside the StillCrypt repository, so a Commit there would commit to StillCrypt itself. Instead copy it to a folder outside the repository, `git init` it with its own "remote" that is just another local folder (a bare repository on this Mac, no URL, no network), install the build into the copy (`node scripts/install-plugin.mjs <copy>` after `npm run build`), and let the owner open that copy in Obsidian. Delete the copy afterwards if the owner agrees; `sample-vault/` stays untouched.
+- Dry run: `sample-vault/` sits inside the StillCrypt repository, so a Commit there would commit to StillCrypt itself. Instead copy it to a folder outside the repository, `git init` it with its own "remote" that is just another local folder (a bare repository on this Mac, no URL, no network), install the build into the copy (`node scripts/install-plugin.mjs <copy>` after `npm run build`), and let the maintainer open that copy in Obsidian. Delete the copy afterwards if the maintainer agrees; `sample-vault/` stays untouched.

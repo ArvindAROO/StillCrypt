@@ -122,7 +122,20 @@ describe('scanVault', () => {
 		expect(describeProblem(r.problems[0]!)).toBe('damaged header: x.md');
 	});
 
-	describe('files over the size limit (owner, 2026-12-28)', () => {
+	describe('attachmentsOff: what turning attachments on would add', () => {
+		it('counts in-scope plaintext that is not Markdown, leaving out excluded and locked files', async () => {
+			const store = memoryStore({ 'a.md': '# A', 'x.png': 'png', 'Public/y.pdf': 'pdf', 'z.png': await lockA('z.png', 'png') });
+			const r = await scanVault(store, config({ scope: { mode: 'exclude', patterns: ['Public/'] } }));
+			expect(r.attachmentsOff).toBe(1);
+		});
+
+		it('is 0 when attachments are already on', async () => {
+			const r = await scanVault(memoryStore({ 'a.md': '# A', 'x.png': 'png' }), config({ attachments: true }));
+			expect(r.attachmentsOff).toBe(0);
+		});
+	});
+
+	describe('files over the size limit (2026-12-28)', () => {
 		// The walk reports sizes; fake them so the test needs no 100 MiB of memory.
 		const sized = (files: Record<string, string | Uint8Array>, sizes: Record<string, number>) => {
 			const store = memoryStore(files);

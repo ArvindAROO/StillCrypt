@@ -33,22 +33,22 @@ const bad = (why: string) => new StillCryptError('BAD_JOURNAL', `journal: ${why}
 
 function object(v: unknown, what: string, keys: readonly string[]): Json {
 	if (v === null || typeof v !== 'object' || Array.isArray(v)) throw bad(`${what} must be an object`);
-	const o = v as Json;
-	for (const k of Object.keys(o)) if (!keys.includes(k)) throw bad(`unknown key ${what}.${k}`);
-	for (const k of keys) if (!(k in o)) throw bad(`missing ${what}.${k}`);
-	return o;
+	const obj = v as Json;
+	for (const key of Object.keys(obj)) if (!keys.includes(key)) throw bad(`unknown key ${what}.${key}`);
+	for (const key of keys) if (!(key in obj)) throw bad(`missing ${what}.${key}`);
+	return obj;
 }
 
 function bytes(v: unknown, what: string, length: number): Uint8Array {
 	if (typeof v !== 'string') throw bad(`${what} must be base64`);
-	let b: Uint8Array;
+	let decoded: Uint8Array;
 	try {
-		b = fromBase64Strict(v);
+		decoded = fromBase64Strict(v);
 	} catch {
 		throw bad(`${what} must be base64`);
 	}
-	if (b.length !== length) throw bad(`${what} must be ${length} bytes`);
-	return b;
+	if (decoded.length !== length) throw bad(`${what} must be ${length} bytes`);
+	return decoded;
 }
 
 const nonNegative = (v: unknown, what: string, integer: boolean): number => {
@@ -63,38 +63,38 @@ export function parseJournal(input: Uint8Array): Journal {
 	} catch {
 		throw bad('not valid JSON');
 	}
-	const o = object(raw, 'journal', ['version', 'op', 'kdf', 'check', 'entries']);
-	if (o.version !== 1) throw bad('version must be 1');
-	if (!OPS.includes(o.op as OpKind)) throw bad('unknown op');
-	const k = object(o.kdf, 'kdf', ['salt', 'iterations']);
-	const kdf: KdfParams = { salt: bytes(k.salt, 'kdf.salt', 16), iterations: k.iterations as number };
+	const journalJson = object(raw, 'journal', ['version', 'op', 'kdf', 'check', 'entries']);
+	if (journalJson.version !== 1) throw bad('version must be 1');
+	if (!OPS.includes(journalJson.op as OpKind)) throw bad('unknown op');
+	const kdfJson = object(journalJson.kdf, 'kdf', ['salt', 'iterations']);
+	const kdf: KdfParams = { salt: bytes(kdfJson.salt, 'kdf.salt', 16), iterations: kdfJson.iterations as number };
 	try {
 		validateKdfParams(kdf);
 	} catch {
 		throw bad('kdf out of range');
 	}
-	if (!Array.isArray(o.entries)) throw bad('entries must be a list');
-	const entries = o.entries.map((v: unknown, i): JournalEntry => {
-		const e = object(v, `entries[${i}]`, ['path', 'staged', 'before']);
-		if (typeof e.path !== 'string' || e.path === '') throw bad(`entries[${i}].path must be a path`);
-		const staged = nonNegative(e.staged, `entries[${i}].staged`, true);
-		if (e.before === null) return { path: e.path, staged, before: null };
-		const b = object(e.before, `entries[${i}].before`, ['size', 'mtimeMs', 'fp']);
+	if (!Array.isArray(journalJson.entries)) throw bad('entries must be a list');
+	const entries = journalJson.entries.map((v: unknown, i): JournalEntry => {
+		const entryJson = object(v, `entries[${i}]`, ['path', 'staged', 'before']);
+		if (typeof entryJson.path !== 'string' || entryJson.path === '') throw bad(`entries[${i}].path must be a path`);
+		const staged = nonNegative(entryJson.staged, `entries[${i}].staged`, true);
+		if (entryJson.before === null) return { path: entryJson.path, staged, before: null };
+		const beforeJson = object(entryJson.before, `entries[${i}].before`, ['size', 'mtimeMs', 'fp']);
 		return {
-			path: e.path,
+			path: entryJson.path,
 			staged,
 			before: {
-				size: nonNegative(b.size, `entries[${i}].before.size`, true),
-				mtimeMs: nonNegative(b.mtimeMs, `entries[${i}].before.mtimeMs`, false),
-				fp: bytes(b.fp, `entries[${i}].before.fp`, FP_LENGTH),
+				size: nonNegative(beforeJson.size, `entries[${i}].before.size`, true),
+				mtimeMs: nonNegative(beforeJson.mtimeMs, `entries[${i}].before.mtimeMs`, false),
+				fp: bytes(beforeJson.fp, `entries[${i}].before.fp`, FP_LENGTH),
 			},
 		};
 	});
-	return { version: 1, op: o.op as OpKind, kdf, check: bytes(o.check, 'check', CHECK_LENGTH), entries };
+	return { version: 1, op: journalJson.op as OpKind, kdf, check: bytes(journalJson.check, 'check', CHECK_LENGTH), entries };
 }
 
 export function serializeJournal(j: Journal): Uint8Array {
-	const o = {
+	const json = {
 		version: j.version,
 		op: j.op,
 		kdf: { salt: toBase64(j.kdf.salt), iterations: j.kdf.iterations },
@@ -105,5 +105,5 @@ export function serializeJournal(j: Journal): Uint8Array {
 			before: e.before && { size: e.before.size, mtimeMs: e.before.mtimeMs, fp: toBase64(e.before.fp) },
 		})),
 	};
-	return utf8Encode(JSON.stringify(o, null, 1) + '\n');
+	return utf8Encode(JSON.stringify(json, null, 1) + '\n');
 }

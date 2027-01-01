@@ -17,8 +17,8 @@
  *
  * Exit codes: 0 ok; 1 usage or bad stillcrypt.json; 2 wrong or weak password, or the two entries
  * differ; 3 the vault has problems (unreadable or damaged files, mixed salts, read-only files, an
- * unsafe .stillcrypt); 4 busy, changed during the operation, or recovery needed or in conflict.
- * Output never contains file contents, only paths and counts.
+ * unsafe .stillcrypt, or Git unable to say what it ignores); 4 busy, changed during the operation, or recovery needed or in conflict.
+ * Output never contains file contents, only paths and counts. Files Git ignores are left alone, as in the panel.
  */
 import { existsSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -33,7 +33,12 @@ import { unlockVault } from '../src/core/ops/unlock';
 import { describeProblem, JOURNAL_PATH, scanVault } from '../src/core/state';
 import { recoverVault, type RecoverResult } from '../src/core/txn/recover';
 import { nodeFileStore } from '../src/node/fs-store';
+import { withGitIgnored } from '../src/node/git-ignored';
+import { nodeGitRunner } from '../src/node/git-runner';
 import { nodeHost } from '../src/node/host';
+
+/** The vault as the panel sees it: files Git ignores are left out. */
+const vaultStore = (vault: string) => withGitIgnored(nodeFileStore(vault), nodeGitRunner(vault));
 
 const usage = [
 	'usage: stillcrypt status  [<vault>] [--list]',
@@ -61,6 +66,7 @@ const EXIT: Partial<Record<StillCryptErrorCode, number>> = {
 	VAULT_PROBLEMS: 3,
 	READ_ONLY: 3,
 	UNSAFE_WORKDIR: 3,
+	GIT_IGNORED: 3,
 	BUSY: 4,
 	CHANGED: 4,
 	CANCELLED: 4,
@@ -124,7 +130,7 @@ function describeRecovery(r: RecoverResult): string[] {
 }
 
 async function status(vault: string, list: boolean): Promise<number> {
-	const store = nodeFileStore(vault);
+	const store = vaultStore(vault);
 	const { config, present } = await readConfig(store);
 	const scan = await scanVault(store, config);
 	const out: string[] = [
@@ -149,7 +155,7 @@ async function status(vault: string, list: boolean): Promise<number> {
 }
 
 async function operate(command: 'lock' | 'unlock' | 'passwd', vault: string, fromStdin: boolean, newPassword: boolean): Promise<number> {
-	const ctx: OpContext = { store: nodeFileStore(vault), host: nodeHost() };
+	const ctx: OpContext = { store: vaultStore(vault), host: nodeHost() };
 	const out: string[] = [];
 	try {
 		// Printed at once: the operation that follows may fail, and what recovery did must still be said.
@@ -223,7 +229,7 @@ async function operate(command: 'lock' | 'unlock' | 'passwd', vault: string, fro
 }
 
 async function recover(vault: string, fromStdin: boolean, skipConflicts: boolean): Promise<number> {
-	const store = nodeFileStore(vault);
+	const store = vaultStore(vault);
 	const passwords = passwordSource(fromStdin);
 	const r = await recoverVault(store, nodeHost(), { askPassword: () => passwords('StillCrypt password', false), skipConflicts });
 	const out = describeRecovery(r);

@@ -8,6 +8,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { nodeGitRunner, type GitRunnerOptions } from '../../src/node/git-runner';
+import { inject } from 'vitest';
 
 const temps: string[] = [];
 
@@ -21,13 +22,8 @@ export function temp(): string {
 	return t;
 }
 
-const emptyConfig = (() => {
-	const dir = mkdtempSync(join(tmpdir(), 'stillcrypt-gitcfg-'));
-	const file = join(dir, 'empty');
-	writeFileSync(file, '');
-	return file;
-})();
-export const isolation = { GIT_CONFIG_GLOBAL: emptyConfig, GIT_CONFIG_NOSYSTEM: '1' };
+// The empty file comes from tests/global-setup.ts, which removes it when the run ends.
+export const isolation = { GIT_CONFIG_GLOBAL: inject('emptyGitConfig'), GIT_CONFIG_NOSYSTEM: '1' };
 
 export function git(cwd: string, ...args: string[]): string {
 	return execFileSync('git', args, { cwd, env: { ...process.env, ...isolation }, encoding: 'utf8' });

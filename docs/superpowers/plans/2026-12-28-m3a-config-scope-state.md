@@ -21,7 +21,7 @@ Nothing in M3a writes to a vault. Transactions, lock and unlock are M3b.
 
 **Tech Stack:** TypeScript (strict), `picomatch` 4.0.7 (exact, imported as `picomatch/posix`) with `@types/picomatch`, vitest and fast-check. Node `fs/promises` is used only in `src/node`.
 
-**Spec:** `docs/superpowers/specs/2026-12-26-stillcrypt-design.md` sections 5, 9 and 10, plus the requirements doc SCP-1 and SCP-2 and the settings table. Roadmap: M3, split by the owner into M3a and M3b on 2026-12-28.
+**Spec:** `docs/superpowers/specs/2026-12-26-stillcrypt-design.md` sections 5, 9 and 10, plus the requirements doc SCP-1 and SCP-2 and the settings table. Roadmap: M3, split into M3a and M3b on 2026-12-28.
 
 ## Global Constraints
 
@@ -51,7 +51,7 @@ Nothing in M3a writes to a vault. Transactions, lock and unlock are M3b.
   - `config-mismatch`: the files' salt and iterations differ from those in the config;
   - `damaged-header`: a file is locked but its header won't parse, including a plaintext note that starts with the StillCrypt fence;
   - `unsupported-version`: a file uses a format version this build doesn't know.
-- **Commits.** Work happens on `main`, and nothing is committed without the owner's say-so. The commit steps record messages only.
+- **Commits.** Work happens on `main`, and nothing is committed without the maintainer's say-so. The commit steps record messages only.
 
 ## Review Focus
 

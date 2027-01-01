@@ -17,23 +17,23 @@
 - `src/core/` has no `obsidian` or Node imports. simple-git and `node:*` only in `src/node/`.
 - No new dependencies.
 - Git gets `GIT_TERMINAL_PROMPT=0` and `GIT_OPTIONAL_LOCKS=0` as in M5a. Timeouts: fetch uses the push timeout (120 s, `--progress`), merge and checkout the write timeout (10 min), reads 30 s.
-- **Nothing reaches a real remote** (owner): tests and the dry run fetch and push only bare repositories in local temporary folders. Never add a URL remote; never push the StillCrypt repository.
-- **Offline works; no background network** (owner): only Pull and Push contact a remote, and only when pressed. No fetch at setup, on refresh, or on a timer.
-- Commit, Pull and Push only while the panel state is `locked`. Discard in `locked`, `unlocked`, `mixed` and `broken-config` (owner).
+- **Nothing reaches a real remote**: tests and the dry run fetch and push only bare repositories in local temporary folders. Never add a URL remote; never push the StillCrypt repository.
+- **Offline works; no background network**: only Pull and Push contact a remote, and only when pressed. No fetch at setup, on refresh, or on a timer.
+- Commit, Pull and Push only while the panel state is `locked`. Discard in `locked`, `unlocked`, `mixed` and `broken-config`.
 - Pull never needs the password. `--allow-unrelated-histories` is never passed.
 - The panel never leaves Git mid-merge, except for conflicts outside the vault folder (decision 2): any failure after `git merge` starts runs `git merge --abort`.
 - Messages never contain note contents, passwords or keys; they name paths at most. Git's own error text is shown as git wrote it.
 - e2e specs never write the vault's `main.js`, `manifest.json` or `styles.css`, and never put files in the real system trash.
 - Copy is exactly as written below (it matches the spec's M5b decisions and the mockup). Sentence case.
 
-**Decisions** (owner answers of 2026-12-31 in brackets):
-1. Unrelated histories are refused with git's message *(owner: a repository set up that way is the developer's to fix)*.
-2. Conflicts in files outside the vault folder (vault inside a bigger repository): StillCrypt resolves the vault's own conflicts, then leaves the merge in progress for the user to finish in a terminal, with a message naming those files *(owner)*. The section then greys with "Finish the merge or rebase in progress first."
+**Decisions** (answers of 2026-12-31 in brackets):
+1. Unrelated histories are refused with git's message *(a repository set up that way is the developer's to fix)*.
+2. Conflicts in files outside the vault folder (vault inside a bigger repository): StillCrypt resolves the vault's own conflicts, then leaves the merge in progress for the user to finish in a terminal, with a message naming those files. The section then greys with "Finish the merge or rebase in progress first."
 3. If the system trash refuses a file, Discard stops before touching Git.
-4. No Join, no remote check at setup, no plaintext-history recount *(owner: two copies of a vault set up separately isn't a case to design for)*. The password check in Pull stops only a real merge; a fast-forward goes ahead.
+4. No Join, no remote check at setup, no plaintext-history recount *(two copies of a vault set up separately isn't a case to design for)*. The password check in Pull stops only a real merge; a fast-forward goes ahead.
 5. The restore card says "Commit <sha> from <YYYY-MM-DD> still has it." (a date, not "2 days ago").
-6. **One stop for what can't merge automatically** *(owner)*: different passwords with commits on both sides, or the same stillcrypt.json setting changed differently on both sides. The merge is undone (or never started), nothing changes, and the message says to merge it the standard Git way outside StillCrypt. No Git commands in any text. No settings card and no choice in the panel.
-7. **No config-version check in Pull** *(owner)*: a newer stillcrypt.json pulled in shows the existing M4 newer-StillCrypt card.
+6. **One stop for what can't merge automatically**: different passwords with commits on both sides, or the same stillcrypt.json setting changed differently on both sides. The merge is undone (or never started), nothing changes, and the message says to merge it the standard Git way outside StillCrypt. No Git commands in any text. No settings card and no choice in the panel.
+7. **No config-version check in Pull**: a newer stillcrypt.json pulled in shows the existing M4 newer-StillCrypt card.
 
 ## Review Focus
 
@@ -248,7 +248,7 @@ restoreConfig(): Promise<{ kind: 'restored'; sha: string } | { kind: 'error'; me
 
 **Files:**
 - Modify: `src/plugin/main.ts` (pass `trash = async (p) => { if (!(await adapter.trashSystem(p))) throw new Error(p) }`; check the method name in `obsidian.d.ts` first), `src/plugin/panel-view.ts`, `styles.css`
-- Create: `tests/e2e/specs/git-pull.e2e.ts`; Modify: `tests/e2e/helpers.ts`, `docs/manual-test-checklist.md`, `README.md`, `docs/superpowers/plans/2026-12-26-stillcrypt-roadmap.md` (after the owner commits)
+- Create: `tests/e2e/specs/git-pull.e2e.ts`; Modify: `tests/e2e/helpers.ts`, `docs/manual-test-checklist.md`, `README.md`, `docs/superpowers/plans/2026-12-26-stillcrypt-roadmap.md` (after the maintainer commits)
 
 **Interfaces:** the mockup's Git section:
 - Buttons `button.stillcrypt-commit`, `button.stillcrypt-pull`, `button.stillcrypt-push` in that order, then a full-width `button.stillcrypt-discard` (`Discard changes`, red text, outlined). Commit and Push greyed by `gitReason` (tooltip on the wrapper as in M5a); Pull by `gitReason || pullReason` on its own wrapper; Discard by `discardReason` on its own wrapper, so it stays usable while unlocked.
@@ -267,7 +267,7 @@ restoreConfig(): Promise<{ kind: 'restored'; sha: string } | { kind: 'error'; me
 - [ ] **Step 1:** Write the e2e spec; `npm run test:e2e -- --spec tests/e2e/specs/git-pull.e2e.ts` -> FAIL.
 - [ ] **Step 2:** Implement the panel, wiring and CSS from the mockup.
 - [ ] **Step 3:** The new spec PASSES; `npm run test:e2e` (all specs) PASSES.
-- [ ] **Step 4:** Docs: manual checklist gets Pull (nothing new, new commits, conflict copy, different settings on each side merging, the same setting on both stopping, a password change on the other device fast-forwarding, the different-password stop), Discard (locked, unlocked, nothing to discard, an untracked file goes to the system trash), Restore stillcrypt.json, and the two-line `.gitattributes` card; README's Git part describes M5b; roadmap row after the owner commits.
+- [ ] **Step 4:** Docs: manual checklist gets Pull (nothing new, new commits, conflict copy, different settings on each side merging, the same setting on both stopping, a password change on the other device fast-forwarding, the different-password stop), Discard (locked, unlocked, nothing to discard, an untracked file goes to the system trash), Restore stillcrypt.json, and the two-line `.gitattributes` card; README's Git part describes M5b; roadmap row after the maintainer commits.
 
 ## Closing checks
 
@@ -276,4 +276,4 @@ restoreConfig(): Promise<{ kind: 'restored'; sha: string } | { kind: 'error'; me
 - `E2E_VERSION=all npm run test:e2e` -> every spec on 1.13.4 and 1.16.2 passes.
 - ASCII checks from memory `ascii-only.md` -> no output.
 - One Opus whole-change review (superpowers:requesting-code-review's code-reviewer.md), with this plan's Review Focus and Decisions.
-- Dry run in the kept copy `/Users/aroo/projects/stillcrypt-m5a-dryrun/` (vault and its local bare `remote.git`, no URL): install the build, add a second clone of `remote.git` next to it as the "other device", and let the owner try Pull, a conflict copy, the can't-merge stop, Discard and Restore.
+- Dry run in the kept copy a kept dry-run copy outside the repository (vault and its local bare `remote.git`, no URL): install the build, add a second clone of `remote.git` next to it as the "other device", and let the maintainer try Pull, a conflict copy, the can't-merge stop, Discard and Restore.

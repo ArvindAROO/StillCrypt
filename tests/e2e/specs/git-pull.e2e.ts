@@ -5,7 +5,7 @@
  * other content), so no password is needed outside Obsidian. Nothing goes to the real system trash: no test
  * leaves an untracked file for Discard.
  */
-import { $, browser } from '@wdio/globals';
+import { $, $$, browser } from '@wdio/globals';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -120,6 +120,25 @@ describe('Pull and Discard (design section 12, M5b decisions)', () => {
 		await waitForNotice(/^Discarded 1 changed\.$/);
 		assert.deepEqual(bytes(v, 'Project X.md'), before);
 		assert.equal(git(v, 'status', '--porcelain'), '');
+	});
+
+	it('two clicks on Discard at once open one confirmation', async () => {
+		const v = vaultPath();
+		copyCipher(v, 'Daily/2026-12-26.md', 'Project X.md');
+		await refreshPanels();
+		await browser.waitUntil(async () => !(await disabled('button.stillcrypt-discard')), { timeout: 15_000 });
+		// Both clicks land before the first one's read of the changes finishes.
+		await browser.execute(() => {
+			const button = document.querySelector<HTMLButtonElement>('button.stillcrypt-discard');
+			button?.click();
+			button?.click();
+		});
+		await $('.modal .stillcrypt-discard-go').waitForExist({ timeout: 10_000 });
+		await browser.pause(1000);
+		assert.equal((await $$('.modal')).length, 1);
+		await $('.modal .modal-button-container button:not(.stillcrypt-discard-go)').click();
+		await browser.waitUntil(async () => !(await $('.modal').isExisting()), { timeout: 10_000 });
+		git(v, 'checkout', '-q', '--', 'Project X.md');
 	});
 
 	it('a dot file among the changes: Pull stays usable and Discard warns', async () => {

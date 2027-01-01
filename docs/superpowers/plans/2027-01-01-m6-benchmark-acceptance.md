@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Record the owner's cuts (no recovery key, no Check vault), add the missing acceptance tests with a table that maps every acceptance row to its test, and measure locking 5,000 notes.
+**Goal:** Record the maintainer's cuts (no recovery key, no Check vault), add the missing acceptance tests with a table that maps every acceptance row to its test, and measure locking 5,000 notes.
 
 **Architecture:** Nothing new ships in `main.js`. The cuts are doc edits. The acceptance tests are one new vitest file using the real file store and the user's `git` in temp folders. The benchmark is a dev script bundled with esbuild, like `sample-vault`.
 
@@ -13,12 +13,12 @@
 ## Global Constraints
 
 - ASCII only in code, comments and Markdown; run the three checks in memory `ascii-only.md` before handoff.
-- Work on `main`, no branch; never commit or push. The owner commits. Commit steps below are "stop and hand over", not `git commit`.
+- Work on `main`, no branch; never commit or push. The maintainer commits. Commit steps below are "stop and hand over", not `git commit`.
 - Tests and the benchmark write only to temp folders; no remotes except bare repos in temp folders; never the real system trash.
 - No new dependencies.
 - Per-file processing: nothing loads the whole vault into memory (the benchmark uses the real `lockVault`).
 - User-facing text never contains Git commands.
-- Release packaging is out of scope (owner: "lets take this later"); it becomes M7.
+- Release packaging is out of scope ("lets take this later"); it becomes M7.
 
 ## Review Focus
 
@@ -44,8 +44,8 @@
   - Line 112: drop "fsck" from the memory-rule list.
   - Line 228: "operations refuse and fsck reports it" becomes "operations refuse and the status (panel and `stillcrypt status`) reports it".
   - Command table: remove the rows Check vault, Export recovery key, Use recovery key.
-  - Section 14: replace the body with: "**Dropped** (owner, 2027-01-01). The checks that need no password are the vault status the panel and `stillcrypt status` already show (FSK-2). Unlock decrypts every file before it replaces any, so a damaged file stops it with nothing changed and the file named (FSK-3), and it reports footers it can't map back (FSK-4). `stillcrypt-decrypt` into a temporary folder does the same from a terminal. The repairs are the existing buttons: Lock for stray plaintext, recovery for an unfinished operation."
-  - Changes table: ENC-9 becomes "**Removed** (owner, 2027-01-01): the key came from the password and salt, so it was only a second copy of the password that stopped working at each password change." Add a row "FSK-1 to FSK-5 | **Removed** (owner, 2027-01-01): see section 14".
+  - Section 14: replace the body with: "**Dropped** (2027-01-01). The checks that need no password are the vault status the panel and `stillcrypt status` already show (FSK-2). Unlock decrypts every file before it replaces any, so a damaged file stops it with nothing changed and the file named (FSK-3), and it reports footers it can't map back (FSK-4). `stillcrypt-decrypt` into a temporary folder does the same from a terminal. The repairs are the existing buttons: Lock for stray plaintext, recovery for an unfinished operation."
+  - Changes table: ENC-9 becomes "**Removed** (2027-01-01): the key came from the password and salt, so it was only a second copy of the password that stopped working at each password change." Add a row "FSK-1 to FSK-5 | **Removed** (2027-01-01): see section 14".
   - Section 16 Acceptance bullet: append "The table, with the test for each row, is `docs/acceptance.md`. The row 'Change one byte of a locked note' now passes when unlock is cancelled and names the file (there is no fsck)."
   - Left to the builder: remove the base32 line; "Exact wording of fsck results and of the commit message body format." becomes "Exact wording of the commit message body format."
 - [ ] **Step 2: Roadmap:** the M6 row becomes `| M6 | Benchmark and acceptance | benchmark, acceptance tests and table (fsck and recovery key dropped 2027-01-01) | 14, 16, requirements doc acceptance tests |`; add `| M7 | Release | release packaging | 4 |` (copy the column layout of the existing rows).
@@ -105,9 +105,9 @@ No unit test (ruling, designer's call): it is a dev script that prints a measure
     ```
   - Exits 1 if the lock throws, after the cleanup. It doesn't fail on the time.
 - [ ] **Step 2: Run:** `npm run benchmark`. Expected: the three lines; the temp folder is gone afterwards (`ls $TMPDIR | grep stillcrypt-bench` prints nothing).
-- [ ] **Step 3: Record** in section 16's Benchmark bullet: "Measured 2027-01-01 on an Apple M5: lock <s> s, unlock <s> s." If the lock is well under 60 s, add: "The pure-JS HMAC for the synthetic IV is fast enough; a native one is not needed (closes the M3a question)." If it is not, stop and bring the numbers to the owner before changing anything.
+- [ ] **Step 3: Record** in section 16's Benchmark bullet: "Measured 2027-01-01 on an Apple Silicon Mac: lock <s> s, unlock <s> s." If the lock is well under 60 s, add: "The pure-JS HMAC for the synthetic IV is fast enough; a native one is not needed (closes the M3a question)." If it is not, stop and bring the numbers to the maintainer before changing anything.
 - [ ] **Step 4: Full checks:** `npm test`, `npm run typecheck`, `npm run lint`, `npm run build`, `npm run build:tools`, and the ASCII checks. Expected: all clean.
 
 ## Finish
 
-One Opus reviewer over the working-tree diff (uncommitted on `main`), then one fix pass, then a commit message for the owner. No dry run in the sample vault: nothing in the plugin changes.
+One Opus reviewer over the working-tree diff (uncommitted on `main`), then one fix pass, then a commit message for the maintainer. No dry run in the sample vault: nothing in the plugin changes.
