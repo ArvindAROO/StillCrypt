@@ -13,7 +13,8 @@ v1 is built in milestones. Each one ends in working, tested software, and each g
 | M4 | Obsidian plugin (**done** 2026-12-29, as M4a and M4b) | Side panel, open-note guard, device settings, idle lock, startup recovery, warning for files over 100 MiB that stay plaintext, wdio end-to-end tests | 9, 13, 16 e2e |
 | M5a | Git: commit and push (**done** 2026-12-31) | Git section in the panel, separate Commit and Push buttons, .gitattributes, .trash/ and history warnings | 12 (M5a decisions) |
 | M5b | Git: pull and discard (**done** 2027-01-01) | Pull, conflict copies, dot files kept per device, Discard, restoring stillcrypt.json from history (first-use join and the stillcrypt.json field merge dropped by the owner) | 12 |
-| M6 | Check and release | fsck, recovery key, benchmark, acceptance suite, release packaging | 14, 16, requirements doc acceptance tests |
+| M6 | Benchmark and acceptance (**done** 2027-01-01) | benchmark, acceptance tests and table (fsck and recovery key dropped by the owner, 2027-01-01) | 14, 16, requirements doc acceptance tests |
+| M7 | Release | release packaging | 5 |
 
 M0 is independent of M1 (M1 touches neither the footer nor the file swap), so the two can run in parallel. M0 must finish before M2 and M3 are planned.
 

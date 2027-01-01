@@ -46,7 +46,7 @@ export async function decryptFile(keys: VaultKeys, path: string, file: Uint8Arra
 	return { plaintext: await openPayload(keys, payload), footer };
 }
 
-/** Salt and iterations from a locked file's header; needs no password (salt discovery, fsck). */
+/** Salt and iterations from a locked file's header; needs no password (salt discovery, status). */
 export function readKdfParams(path: string, file: Uint8Array): KdfParams {
 	return parsePayload(unwrap(path, file).payload).params;
 }

@@ -18,6 +18,7 @@
 		"e2e:fetch": "node scripts/e2e-fetch.mjs",
 		"test:e2e": "node scripts/e2e-fetch.mjs && wdio run ./wdio.conf.mts",
 		"version": "node version-bump.mjs && git add manifest.json versions.json",
+		"benchmark": "esbuild scripts/benchmark.ts --bundle --platform=node --format=esm --target=node22 --outfile=dist/scripts/benchmark.mjs --banner:js=\"import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);\" --log-level=warning && node dist/scripts/benchmark.mjs",
 		"sample-vault:plugin": "npm run build && node scripts/install-plugin.mjs sample-vault",
 		"sample-vault": "esbuild scripts/make-sample-vault.ts --bundle --platform=node --format=esm --target=node22 --outfile=dist/scripts/make-sample-vault.mjs --banner:js=\"import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);\" --log-level=warning && node dist/scripts/make-sample-vault.mjs"
 	},

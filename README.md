@@ -118,7 +118,7 @@ Lock and unlock are all-or-nothing across the vault. New versions are written to
 
 StillCrypt is built for one person keeping a private vault in Git. It does not protect against someone who can write to your repository and tamper with files, and it does not support mobile or Obsidian Sync.
 
-**There is no password recovery.** If you forget the password, the locked notes are gone. (An exportable recovery key is planned.)
+**There is no password recovery.** Notes are encrypted with AES-256; if you forget the password, they're gone. Might as well move on, unless you have a hidden backdoor.
 
 ## Using the plugin
 
@@ -199,7 +199,8 @@ Each is all-or-nothing, and each first finishes or undoes anything a crash left 
 | M4b | Plugin settings, remembering the password, idle lock, change password | **Done** |
 | M5a | Git: commit and push from the panel | **Done** |
 | M5b | Git: pull, conflict copies, discard, restore stillcrypt.json | **Done** |
-| M6 | Vault check (fsck), recovery key, release | Planned |
+| M6 | Benchmark and acceptance tests | **Done** |
+| M7 | Release | Planned |
 | Later | Encrypt or decrypt a single file; in-memory decryption; other editors (the core has no Obsidian code) | Ideas |
 
 The design is in [`docs/superpowers/specs/2026-12-26-stillcrypt-design.md`](docs/superpowers/specs/2026-12-26-stillcrypt-design.md).

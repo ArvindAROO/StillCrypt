@@ -21,7 +21,6 @@ It is a personal, open-source tool, not an enterprise product. Anyone holding th
 - Optional link/tag footer so the graph works while locked; renames made while locked carry into the note on unlock.
 - Permanent include/exclude rules for what gets encrypted.
 - Commit and push from the panel, always committing a locked vault.
-- A read-only consistency check (fsck).
 - A published file format, test vectors, and standalone decryptors.
 
 **Non-goals (v1)**: mobile; Obsidian Sync; hiding filenames, folders or sizes; in-memory decryption (that's v2); sharing between users; secure erasure of old plaintext; three-way merging of a note edited on two machines (it becomes a conflict copy, see section 12); tamper resistance against someone with write access to the repo (personal use, so tampering is out of scope).
@@ -65,7 +64,7 @@ It is a personal, open-source tool, not an enterprise product. Anyone holding th
 
 ### 4.3 Code structure (owner picked **1**)
 
-- **1. Obsidian-free core with thin adapters (picked).** Format, crypto, footer, scope, transactions and fsck live in a core with no Obsidian imports. One implementation serves the plugin, the CLI tools and v2. It's testable in plain Node with fault injection, and Obsidian API churn is contained in a few adapter files. It also keeps VS Code and other file-based editors possible later.
+- **1. Obsidian-free core with thin adapters (picked).** Format, crypto, footer, scope and transactions live in a core with no Obsidian imports. One implementation serves the plugin, the CLI tools and v2. It's testable in plain Node with fault injection, and Obsidian API churn is contained in a few adapter files. It also keeps VS Code and other file-based editors possible later.
 - **2. The usual plugin layout.** A faster first week, but logic mixes with Obsidian calls: big Obsidian fakes, decryptor copies that drift, v2 as a rewrite.
 - **3. Separate npm packages.** Excessive for now. Option 1 can be split this way later without a rewrite.
 
@@ -80,7 +79,6 @@ src/core/          no 'obsidian' imports (ESLint no-restricted-imports enforces 
   scope/           include/exclude rules (picomatch), always-excluded paths
   config/          stillcrypt.json schema, read/validate/write
   txn/             plan, journal, staging, commit marker, swap, recovery
-  fsck/            read-only checks, results, suggested repairs
   state.ts         vault state from a scan
   ports.ts         FileStore, GitRunner, Clock, Progress interfaces
 src/node/          Node implementations: fs FileStore (fsync, rename), simple-git GitRunner
@@ -96,7 +94,7 @@ test-vectors/      fixed inputs and expected outputs, used by TS and Python test
 
 | Need | Choice |
 |---|---|
-| Encryption, PBKDF2, HKDF, HMAC | Web Crypto (built in) |
+| Encryption, PBKDF2, HKDF, HMAC | Web Crypto (built in); the synthetic IV's HMAC is `@noble/hashes` (pinned), which can be fed the header and the note without copying them into one buffer |
 | Git | `simple-git` (calls the user's installed `git`, as Obsidian Git does) |
 | Markdown structure: code blocks, inline code, HTML | `@lezer/markdown` (pinned) |
 | Frontmatter / properties | `yaml` |
@@ -109,7 +107,7 @@ test-vectors/      fixed inputs and expected outputs, used by TS and Python test
 
 Custom code only where no library exists: the file format, the synthetic-IV construction, Obsidian link/tag recognition on top of lezer, footer rename mapping, and the multi-file transaction. Single-instance locking uses Node's exclusive file create (`wx`), not a library: `proper-lockfile` is unmaintained since 2022.
 
-**Memory rule (owner's requirement)**: nothing ever loads the whole vault into memory. Every file is a separate event: read, processed and written on its own, so memory is bounded by the largest single file. Scans keep only paths and metadata; files that are only copied are streamed. This applies to the CLI, lock, unlock, staging, verification, footer rewrites, fsck and Git preparation.
+**Memory rule (owner's requirement)**: nothing ever loads the whole vault into memory. Every file is a separate event: read, processed and written on its own, so memory is bounded by the largest single file. Scans keep only paths and metadata; files that are only copied are streamed. This applies to the CLI, lock, unlock, staging, verification, footer rewrites and Git preparation.
 
 Packaging follows the official sample plugin: `manifest.json` with `isDesktopOnly: true`, one bundled `main.js`, npm, release tags without a `v`, and `versions.json`.
 
@@ -225,7 +223,7 @@ followed, only if a footer applies, by:
   - When `stillcrypt.json` is missing, the panel warns before locking that the defaults and a new password will be used, and names the defaults.
   - The plugin remembers, in its own data, that this vault had a `stillcrypt.json` and its salt. If the file later disappears, the warning says it was deleted, not that the vault is new. This memory is only for the warning and never changes file bytes (CFG-1). The salt isn't secret, so it doesn't matter if the plugin data is synced.
   - In M5, when Git history has the file, the panel offers to restore it.
-- **The headers are the truth.** If encrypted files disagree on the salt with each other or with the config, operations refuse and fsck reports it. This catches running setup twice on a fresh clone. Setup on a vault that already has locked files reads their salt and asks for the existing password.
+- **The headers are the truth.** If encrypted files disagree on the salt with each other or with the config, operations refuse and the status (the panel and `stillcrypt status`) reports it. This catches running setup twice on a fresh clone. Setup on a vault that already has locked files reads their salt and asks for the existing password.
 - **Device-only settings** (Obsidian plugin data): "Remember until Obsidian closes" and "Lock after idle time".
 
 ## 10. Vault state
@@ -385,10 +383,7 @@ The side panel is an `ItemView` in the right sidebar. Changes from the requireme
 | Remember until Obsidian closes | Off by default; device setting |
 | Lock after idle time | Off by default; minutes with no keyboard or mouse input in Obsidian; needs "Remember" |
 | **Commit / Push / Pull** | **Section 12; all only while Locked** |
-| Check vault | Runs fsck and lists the results |
 | Change password | **Warns that a locked vault will be fully re-encrypted once. Hidden until the vault has a password** |
-| Export recovery key *(should)* | **Shows the derived root key (base32, grouped) after the password and a warning** |
-| **Use recovery key *(should)*** | **Unlocks with the root key; can then set a new password** |
 
 **Notices** (owner's decision, 2026-12-28; for M4): warnings and reminders are cards with an icon, a title and a close button, not plain callouts. A closed card stays closed until the vault's state changes or Obsidian restarts, so "the vault is unlocked" comes back the next time it's unlocked. Cards that need action (recovery in progress, a recovery conflict, the new-password warning) can't be closed.
 
@@ -423,13 +418,9 @@ The approved mockup (`docs/superpowers/mockups/2026-12-28-m4-side-panel.html`) s
 - **The panel opens by itself** the first time the plugin runs in a vault *(designer's call)*, so it can be found even with the ribbon hidden.
 - **Device settings** (Remember, idle lock and its minutes) are kept in the plugin's data; they never reach `stillcrypt.json` (CFG-1).
 
-## 14. Consistency check (fsck)
+## 14. Consistency check (dropped)
 
-Read-only. Repairs are offered separately, with confirmation (FSK-1). Each result names the file, the problem and a suggested action (FSK-5).
-
-- **Without the password**: vault state; an unfinished journal or leftover staging; malformed containers or headers; salt or iteration disagreement across files or with the config; in-scope plaintext in a vault that is otherwise locked; out-of-scope encrypted files.
-- **With the password**: decrypt every file in memory and recompute each IV; report failures (FSK-3); report footers that don't match what the note implies (FSK-4).
-- **Example repairs**: lock stray plaintext, delete orphaned staging, run recovery.
+**Dropped** (owner, 2027-01-01). The checks that need no password are the vault status the panel and `stillcrypt status` already show (FSK-2). Unlock decrypts every file before it replaces any, so a damaged file stops it with nothing changed and the file named (FSK-3), and it reports footers it can't map back (FSK-4). `stillcrypt-decrypt` into a temporary folder does the same from a terminal. The repairs are the existing buttons: Lock for stray plaintext, recovery for an unfinished operation.
 
 ## 15. Third-party decryption
 
@@ -453,8 +444,8 @@ Read-only. Repairs are offered separately, with confirmation (FSK-1). Each resul
   - the open-note guard;
   - the panel flows.
 - **The end-to-end tooling is untrusted** (owner's decision, 2026-12-28). `wdio-obsidian-service` and its companions are single-maintainer community packages, so: they are dev dependencies pinned to exact versions, never imported from `src/` and never in `main.js` (a test and a CI check enforce it); the Obsidian versions they download come from a list committed in this repo, not the author's live one, and every link in it must point at Obsidian's own releases; the CI job has read-only permissions, no secrets and no Obsidian account; `.npmrc` sets `ignore-scripts=true`; versions are taken only once they have been out for 14 days; and the Obsidian and ChromeDriver downloads are checked against committed SHA-256 hashes before any test runs. They run on the newest Obsidian by default, and on every listed version (the oldest supported one too) before a release or a change to `minAppVersion` (owner's decision, 2026-12-29). They run on the owner's Mac, in a visible Obsidian window (with a slow mode to watch each step), and in CI on Linux only when started by hand, so normal pushes download nothing (owner's decision, 2026-12-29). A written manual checklist (`docs/manual-test-checklist.md`) is kept alongside them, and replaces them if this tooling ever looks too risky.
-- **Acceptance**: the requirements doc's table, plus "commit leaves no plaintext in HEAD" and "deleting `stillcrypt.json` while locked loses nothing".
-- **Benchmark**: lock 5,000 typical notes, with a target under 60 s on an SSD (SCP-5, measured, not asserted).
+- **Acceptance**: the requirements doc's table, plus "commit leaves no plaintext in HEAD" and "deleting `stillcrypt.json` while locked loses nothing". The table, with the test for each row, is `docs/acceptance.md`. The row "Change one byte of a locked note" now passes when unlock is cancelled and names the file (there is no fsck).
+- **Benchmark**: lock 5,000 typical notes, with a target under 60 s on an SSD (SCP-5, measured, not asserted). `npm run benchmark` (`scripts/benchmark.ts`). Measured 2027-01-01 on an Apple M5 (5,000 notes of 1 to 6 KiB, 18.6 MB): lock 28.5 s, unlock 29.8 s. That is about 5.7 ms a file, almost all of it syncing each file to disk (on macOS a full flush) and renaming it; encrypting 18.6 MB takes about 0.04 s at the 435 MB/s measured for encrypt and decrypt on the same machine (2026-12-28). So the pure-JS HMAC for the synthetic IV is fast enough, and passing Node's native HMAC into the core is not needed (the question left open by the M3a review).
 
 ## 17. First task: a throwaway spike
 
@@ -504,8 +495,9 @@ Pass. The locked copies of Home and Project X keep the same outgoing note links 
 | ENC-5 | Settings are recorded in every file header (KDF and suite) and in `stillcrypt.json` |
 | ENC-6 | Checked against an existing encrypted file, or the `check` value. While fully unlocked, a new password is accepted after confirming it |
 | ENC-7 | **Rewritten**: a password change re-encrypts every locked file once; while unlocked it only updates the config |
-| ENC-9 | The recovery key is the derived root key; still a "should" |
+| ENC-9 | **Removed** (owner, 2027-01-01): the key came from the password and salt, so it was only a second copy of the password that stopped working at each password change |
 | ENC-10 | **Removed** (there is no key file). Replaced by: every locked file must be decryptable from itself plus the password |
+| FSK-1 to FSK-5 | **Removed** (owner, 2027-01-01): see section 14 |
 | SCP-1 | "Folders chosen by the user" becomes the scope rules (include/exclude globs) in `stillcrypt.json` |
 | SCP-3 | The plugin makes no network requests; push runs the user's `git` |
 | ATM-8 | **Removed** (owner, 2026-12-31): no pre-commit hook; only the panel's own Commit is guarded |
@@ -521,6 +513,5 @@ Pass. The locked copies of Home and Project X keep the same outgoing note links 
 - Exact module and file names inside the structure in section 5.
 - Panel layout and copy (sentence case, per Obsidian guidelines).
 - Progress-reporting granularity.
-- Base32 alphabet and grouping for the recovery key.
-- Exact wording of fsck results and of the commit message body format.
+- Exact wording of the commit message body format.
 - Retry and timeout values for Windows renames and for stale-lock detection.
