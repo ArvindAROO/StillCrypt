@@ -37,7 +37,11 @@ export default class StillCryptPlugin extends Plugin {
 			new Notice(this.unavailable);
 		} else if (adapter instanceof FileSystemAdapter) {
 			const root = adapter.getBasePath();
-			this.session = new VaultSession(nodeFileStore(root), nodeHost(), nodeGitRunner(root));
+			// Discard puts new files in the system trash; if the trash refuses one, nothing is discarded (decision 3).
+			const trash = async (path: string): Promise<void> => {
+				if (!(await adapter.trashSystem(path))) throw new Error("the system trash refused it");
+			};
+			this.session = new VaultSession(nodeFileStore(root), nodeHost(), nodeGitRunner(root), trash);
 		}
 		else this.unavailable = 'StillCrypt needs the desktop app.';
 		if (this.session) this.session.remember = this.settings.remember;

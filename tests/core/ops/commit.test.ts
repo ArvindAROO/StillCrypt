@@ -53,7 +53,7 @@ describe('commitVault', () => {
 		let seen: string | undefined;
 		const git = fakeGit(store, { onAdd: () => void (seen = store.files()['.gitattributes'] && utf8Decode(store.files()['.gitattributes']!)) });
 		await commitVault(ctx(store), git);
-		expect(seen).toBe('* -text\n');
+		expect(seen).toBe('* -text\nstillcrypt.json -merge\n');
 	});
 
 	it('nothing staged gives nothing and no commit', async () => {

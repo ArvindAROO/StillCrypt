@@ -44,3 +44,6 @@ export const ATTACHMENT_MAGIC = 'stillcrypt-v1\n';
  * (owner's decision, 2026-12-28). 100 MiB is also GitHub's limit for a single file.
  */
 export const MAX_ENCRYPT_BYTES = 100 * 1024 * 1024;
+
+/** The most of stillcrypt.json Pull reads from Git (design section 12, M5b decisions); a real one is under 1 KiB. */
+export const CONFIG_MAX = 1024 * 1024;

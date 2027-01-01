@@ -69,6 +69,27 @@ export interface GitRepo {
 	upstream: string | null;
 	/** Commits on HEAD not on the upstream (with no upstream: not on any remote); 0 while HEAD has no commit. */
 	ahead: number;
+	/** What Pull merges: the upstream, or origin/<branch> when the branch has none and a remote named origin exists. */
+	pullFrom: string | null;
+	/** HEAD has a commit (false on an unborn branch). */
+	hasCommits: boolean;
+}
+
+/** A file a merge left unmerged, with the stages git has for it: base (1), ours (2), theirs (3). */
+export interface UnmergedPath {
+	/** Vault-relative. */
+	path: string;
+	base: boolean;
+	ours: boolean;
+	theirs: boolean;
+}
+
+export interface MergeResult {
+	fastForward: boolean;
+	/** Conflicts under the vault folder; non-empty means the merge is left in progress for the caller. */
+	unmerged: UnmergedPath[];
+	/** Repo-relative paths of conflicts outside the vault folder. */
+	outside: string[];
 }
 
 /**
@@ -100,4 +121,32 @@ export interface GitRunner {
 	commit(subject: string, body: string): Promise<string>;
 	/** Pushes to the upstream, or with none sets origin/<branch> as the upstream. Resolves to the target, e.g. 'origin/main'. */
 	push(): Promise<string>;
+
+	// M5b: pull, discard and restore (design section 12, M5b decisions).
+	/** Fetches from the upstream's remote (else origin). The working tree and the branch don't change. */
+	fetch(): Promise<void>;
+	/** Commits on `to` that `from` doesn't have. Throws when `to` doesn't exist. */
+	countBetween(from: string, to: string): Promise<number>;
+	/** A committed file's bytes at a ref (vault-relative path); null when it isn't there. Throws over maxBytes. */
+	readFile(ref: string, path: string, maxBytes: number): Promise<Uint8Array | null>;
+	/** The last committed version of a file, also when the last commit that touched it deleted it; null if never committed. */
+	lastCommitted(path: string, maxBytes: number): Promise<{ sha: string; date: string; bytes: Uint8Array } | null>;
+	/** What changed under the vault folder between two commits. */
+	changesBetween(from: string, to: string): Promise<GitChange[]>;
+	/** HEAD's commit, or null on an unborn branch. */
+	head(): Promise<string | null>;
+	/** Merges a ref into the current branch (fast-forward when possible). Conflicts leave the merge in progress. */
+	merge(ref: string, subject: string): Promise<MergeResult>;
+	/** Resolves an unmerged file to one side and stages it. */
+	takeSide(path: string, side: 'ours' | 'theirs'): Promise<void>;
+	/** Resolves an unmerged file to ours in place, with theirs written to copyPath; both staged. */
+	keepBoth(path: string, copyPath: string): Promise<void>;
+	/** Resolves an unmerged file by removing it (a dot file deleted on this device). */
+	dropPath(path: string): Promise<void>;
+	stagePaths(paths: string[]): Promise<void>;
+	abortMerge(): Promise<void>;
+	/** Unstages everything under the vault folder and restores tracked files there from HEAD. Untracked files stay. */
+	discardTracked(): Promise<void>;
+	/** Changed files (untracked ones included) outside the vault folder; 0 when the vault is the repository's root. */
+	outsideChanges(): Promise<number>;
 }

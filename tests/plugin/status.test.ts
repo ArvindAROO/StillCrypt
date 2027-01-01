@@ -57,19 +57,12 @@ describe('readStatus', () => {
 	it('any other bad stillcrypt.json is a broken config with the reason', async () => {
 		const s = await readStatus(memoryStore({ ...notes, [CONFIG_PATH]: '{"version": 0}' }));
 		expect(s.state).toBe('broken-config');
-		expect(s.brokenConfig).toEqual({ conflict: false, newer: false, reason: 'version: must be 1' });
+		expect(s.brokenConfig).toEqual({ conflict: false, reason: 'version: must be 1' });
 	});
 
-	it('a stillcrypt.json from a newer StillCrypt is not called damaged', async () => {
-		const s = await readStatus(memoryStore({ ...notes, [CONFIG_PATH]: '{"version": 2}' }));
-		expect(s.state).toBe('broken-config');
-		expect(s.brokenConfig).toMatchObject({ conflict: false, newer: true });
-	});
-
-	it('files from a newer StillCrypt are listed apart from other problems', async () => {
+	it('a file with a newer format version is a damaged header, with the other problems', async () => {
 		const s = await readStatus(memoryStore({ ...notes, 'x.md': '```stillcrypt-v2\nAAAA\n```\n' }));
-		expect(s.newerFiles).toEqual(['x.md']);
-		expect(s.problems).toEqual([]);
+		expect(s.problems).toEqual(['damaged header: x.md']);
 	});
 
 	it('reports the vault settings, and none while broken', async () => {

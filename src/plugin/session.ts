@@ -1,25 +1,30 @@
 /**
  * The panel's operations (design sections 6, 11 and 13): lock, unlock, first setup, a new password at lock,
- * change password, saving the vault settings, recovery and cancel, and commit and push (M5a), on top of core. It holds no password
+ * change password, saving the vault settings, recovery and cancel, commit and push (M5a), and pull, discard and restoring
+ * stillcrypt.json from Git (M5b), on top of core. It holds no password
  * between calls; with "Remember until Obsidian closes" on it holds the derived keys of the last operation
  * that used the password (M4b decisions). It never decides the panel's state from an outcome: the panel
  * re-reads the status after every call. No obsidian import.
  */
 import { StillCryptError } from '../core/errors';
 import { commitVault } from '../core/ops/commit';
+import { discardVault } from '../core/ops/discard';
 import { lockVault } from '../core/ops/lock';
 import type { AskPassword, ConfirmNewPassword, HeldKey } from '../core/ops/open-vault';
 import { changePassword } from '../core/ops/passwd';
+import { pullVault, type PullResult } from '../core/ops/pull';
+import { restoreConfig } from '../core/ops/restore-config';
 import { saveVaultSettings, type VaultSettings } from '../core/ops/settings';
 import { toBase64 } from '../core/format/bytes';
 import type { OpContext } from '../core/ops/prepare';
 import { unlockVault } from '../core/ops/unlock';
-import type { FileStore, GitRunner, Host } from '../core/ports';
+import type { FileStore, GitChange, GitRunner, Host } from '../core/ports';
 import type { ProgressEvent } from '../core/txn/engine';
 import { parseJournal } from '../core/txn/journal';
 import { JOURNAL_PATH } from '../core/txn/paths';
 import { recoverVault, type RecoverOptions } from '../core/txn/recover';
 import { CONFIG_PATH } from '../core/config/config';
+import { summarize } from '../core/git/changes';
 import { describeError, PanelError, STALE_KEY } from './messages';
 import { readGitStatus, type GitStatus } from './git-status';
 import { readStatus, type PanelState, type VaultStatus } from './status';
@@ -30,7 +35,7 @@ export interface FormInput {
 	confirm: string;
 }
 
-export type OpName = 'lock' | 'unlock' | 'recover' | 'passwd' | 'commit' | 'push';
+export type OpName = 'lock' | 'unlock' | 'recover' | 'passwd' | 'commit' | 'push' | 'pull' | 'discard';
 
 /**
  * Why leaving conflicting files as they are can't finish a recovery: stillcrypt.json is among them (its staged
@@ -67,7 +72,21 @@ export type CommitOutcome =
 
 export type PushOutcome = { kind: 'pushed'; commits: number; target: string } | { kind: 'push-failed'; gitSays: string } | { kind: 'error'; message: string };
 
-const NOT_LOCKED = 'Lock the vault first. Commit and push work only on a locked vault.';
+export type PullOutcome = PullResult | { kind: 'error'; message: string };
+
+/** `summary` is null when the vault wasn't locked: every note shows as changed then, so a count says nothing. */
+export type DiscardOutcome = { kind: 'nothing' } | { kind: 'discarded'; summary: string | null } | { kind: 'error'; message: string };
+
+/** What Discard's confirmation shows, read when Discard is pressed (Obsidian sends no events for .obsidian/). */
+export type DiscardPreview = { kind: 'preview'; changes: GitChange[]; outside: number } | { kind: 'error'; message: string };
+
+export type RestoreOutcome = { kind: 'restored'; sha: string } | { kind: 'error'; message: string };
+
+const NOT_LOCKED = 'Lock the vault first. Commit, pull and push work only on a locked vault.';
+const NO_GIT = "Git isn't installed on this computer, or StillCrypt can't find it.";
+const NO_TRASH = "StillCrypt can't reach the system trash here, so nothing was discarded.";
+
+const gitSaid = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export type SaveOutcome = { kind: 'saved'; written: boolean } | { kind: 'error'; message: string };
 
@@ -93,6 +112,8 @@ export class VaultSession {
 		private readonly store: FileStore,
 		private readonly host: Host,
 		git: GitRunner | null = null,
+		/** Moves a vault file to the system trash (Discard puts new files there); none means Discard can't run. */
+		private readonly trash: ((path: string) => Promise<void>) | null = null,
 	) {
 		this.git = git && {
 			...git,
@@ -262,6 +283,80 @@ export class VaultSession {
 				return { kind: 'pushed' as const, commits, target: await git.push() };
 			} catch (e) {
 				return { kind: 'push-failed' as const, gitSays: e instanceof Error ? e.message : String(e) };
+			}
+		});
+	}
+
+	/**
+	 * Pull from the branch's upstream, only while Locked; one at a time with every other operation. Never needs
+	 * the password. `onPhase` gets "Fetching from <from>", then "Merging <from>".
+	 */
+	pull(onPhase: (phase: string) => void): Promise<PullOutcome> {
+		const git = this.git;
+		if (!git) return Promise.resolve({ kind: 'error', message: NO_GIT });
+		if (this.running) return Promise.resolve({ kind: 'error', message: BUSY_MESSAGE });
+		return this.exclusive(async () => {
+			let undone = false;
+			const watched: GitRunner = {
+				...git,
+				abortMerge: async () => {
+					await git.abortMerge();
+					undone = true;
+				},
+			};
+			try {
+				return await pullVault({ store: this.store, host: this.host }, watched, onPhase);
+			} catch (e) {
+				if (e instanceof StillCryptError || e instanceof PanelError) throw e;
+				const said = gitSaid(e);
+				throw new PanelError(`Git said: ${said}${undone ? `${/[.!?]$/.test(said) ? '' : '.'} The pull was undone.` : ''}`);
+			}
+		});
+	}
+
+	/** Everything in the vault folder back to the last commit, new files to the trash; one at a time. */
+	discard(): Promise<DiscardOutcome> {
+		const git = this.git;
+		const trash = this.trash;
+		if (!git) return Promise.resolve({ kind: 'error', message: NO_GIT });
+		if (this.running) return Promise.resolve({ kind: 'error', message: BUSY_MESSAGE });
+		if (!trash) return Promise.resolve({ kind: 'error', message: NO_TRASH });
+		return this.exclusive(async () => {
+			const wasLocked = (await readStatus(this.store)).state === 'locked';
+			try {
+				const r = await discardVault({ store: this.store, host: this.host }, git, trash);
+				if (r.kind === 'nothing') return r;
+				this.pending = false;
+				return { kind: 'discarded' as const, summary: wasLocked ? summarize(r.changes) : null };
+			} catch (e) {
+				if (e instanceof StillCryptError || e instanceof PanelError) throw e;
+				throw new PanelError(`Git said: ${gitSaid(e)}`);
+			}
+		});
+	}
+
+	/** The changes Discard would throw away and the count it leaves outside the vault folder, read now. */
+	async discardPreview(): Promise<DiscardPreview> {
+		const git = this.git;
+		if (!git) return { kind: 'error', message: NO_GIT };
+		try {
+			return { kind: 'preview', changes: await git.changes(), outside: await git.outsideChanges() };
+		} catch (e) {
+			return { kind: 'error', message: `Git said: ${gitSaid(e)}` };
+		}
+	}
+
+	/** Puts back stillcrypt.json from the last commit that has it (the no-config card's button). */
+	restoreConfig(): Promise<RestoreOutcome> {
+		const git = this.git;
+		if (!git) return Promise.resolve({ kind: 'error', message: NO_GIT });
+		if (this.running) return Promise.resolve({ kind: 'error', message: BUSY_MESSAGE });
+		return this.exclusive(async () => {
+			try {
+				return { kind: 'restored' as const, ...(await restoreConfig({ store: this.store, host: this.host }, git)) };
+			} catch (e) {
+				if (e instanceof StillCryptError || e instanceof PanelError) throw e;
+				throw new PanelError(`Git said: ${gitSaid(e)}`);
 			}
 		});
 	}

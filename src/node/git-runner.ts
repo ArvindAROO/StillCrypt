@@ -8,12 +8,12 @@
  */
 import { isGuardedEnvKey } from '@simple-git/argv-parser';
 import { spawn } from 'node:child_process';
-import { existsSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, mkdirSync, renameSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 // Node's own timers: this file runs in Node (and in Obsidian's renderer through Node), never in a popout window.
 import { clearTimeout, setTimeout } from 'node:timers';
 import { simpleGit, type SimpleGit } from 'simple-git';
-import type { GitChange, GitRepo, GitRunner } from '../core/ports';
+import type { GitChange, GitRepo, GitRunner, MergeResult, UnmergedPath } from '../core/ports';
 
 /**
  * Reads are quick. `git add` and `git commit` print nothing while they hash a big vault or run the user's
@@ -82,12 +82,13 @@ export function nodeGitRunner(vaultPath: string, opts: GitRunnerOptions = {}): G
 	const write = (args: string[]) => run(writer, args);
 
 	/**
-	 * `git cat-file` with one object per stdin line; every stdout chunk goes to onData as it comes, so a big
-	 * file is never held whole. Stopped after `timeouts.read` without output.
+	 * Git with `input` on stdin; every stdout chunk goes to onData as it comes, so a big file is never held
+	 * whole. Stopped after `timeouts.read` without output.
 	 */
-	const catFile = (mode: '--batch' | '--batch-check', objects: string[], onData: (chunk: Buffer) => void): Promise<void> =>
+	const stream = (args: string[], input: string, onData: (chunk: Buffer) => void): Promise<void> =>
 		new Promise((resolve, reject) => {
-			const child = spawn('git', ['cat-file', mode], { cwd: vaultPath, env, windowsHide: true });
+			const name = `git ${args[0] ?? ''}`;
+			const child = spawn('git', args, { cwd: vaultPath, env, windowsHide: true });
 			let said = '';
 			let failed: Error | null = null;
 			let timer: ReturnType<typeof setTimeout> | undefined;
@@ -97,7 +98,7 @@ export function nodeGitRunner(vaultPath: string, opts: GitRunnerOptions = {}): G
 			};
 			const arm = () => {
 				clearTimeout(timer);
-				timer = setTimeout(() => fail(new Error(`git cat-file stopped answering for ${timeouts.read / 1000} s`)), timeouts.read);
+				timer = setTimeout(() => fail(new Error(`${name} stopped answering for ${timeouts.read / 1000} s`)), timeouts.read);
 			};
 			arm();
 			child.stdout.on('data', (chunk: Buffer) => {
@@ -114,11 +115,23 @@ export function nodeGitRunner(vaultPath: string, opts: GitRunnerOptions = {}): G
 			child.on('close', (code) => {
 				clearTimeout(timer);
 				if (failed) reject(failed);
-				else if (code !== 0) reject(new Error(said.trim() || `git cat-file exited with code ${code}`));
+				else if (code !== 0) reject(new Error(said.trim() || `${name} exited with code ${code}`));
 				else resolve();
 			});
-			child.stdin.end(objects.map((o) => `${o}\n`).join(''));
+			child.stdin.end(input);
 		});
+	/** `git cat-file` with one object per stdin line. */
+	const catFile = (mode: '--batch' | '--batch-check', objects: string[], onData: (chunk: Buffer) => void): Promise<void> =>
+		stream(['cat-file', mode], objects.map((o) => `${o}\n`).join(''), onData);
+	/** A blob's bytes (`<ref>:<repo path>` or `:<stage>:<repo path>`); null when there is none. Throws over maxBytes. */
+	const blob = async (spec: string, maxBytes: number, what: string): Promise<Uint8Array | null> => {
+		const size = await maybe(['cat-file', '-s', spec]);
+		if (size === null) return null;
+		if (Number(size) > maxBytes) throw new Error(`${what} is larger than ${maxBytes} bytes`);
+		const parts: Buffer[] = [];
+		await stream(['cat-file', 'blob', spec], '', (chunk) => void parts.push(Buffer.from(chunk)));
+		return new Uint8Array(Buffer.concat(parts));
+	};
 	/**
 	 * Null for questions git answers with a failure ("no upstream", "no HEAD"). simple-git resolves, not rejects,
 	 * when git exits non-zero with nothing on stderr (the -q forms), so empty output counts as no answer too.
@@ -138,6 +151,43 @@ export function nodeGitRunner(vaultPath: string, opts: GitRunnerOptions = {}): G
 		return repoPath.slice(p.length);
 	};
 	const hasHead = async (): Promise<boolean> => (await maybe(['rev-parse', '-q', '--verify', 'HEAD'])) !== null;
+	/** A vault path as git's repo-relative path, for `<ref>:<path>` and `:<stage>:<path>`. */
+	const repoPath = async (path: string): Promise<string> => `${await prefix()}${path}`;
+	/** Pathspecs taken literally: a note named ':x.md' or 'a[1].md' is that file. */
+	const literal = (args: string[]) => ['--literal-pathspecs', ...args];
+	const vaultFile = (path: string) => join(vaultPath, ...path.split('/'));
+	/** A name-status listing (-z) as changes. */
+	const nameStatus = (out: string): GitChange[] => {
+		const parts = fields(out);
+		const list: GitChange[] = [];
+		for (let i = 0; i + 1 < parts.length; i += 2) {
+			const letter = parts[i]!.charAt(0);
+			list.push({ code: letter === 'A' ? 'A' : letter === 'D' ? 'D' : 'M', path: parts[i + 1]! });
+		}
+		return list;
+	};
+	/** The unmerged index entries, split into the vault's own (vault paths) and the rest of the repository. */
+	const unmergedNow = async (): Promise<{ unmerged: UnmergedPath[]; outside: string[] }> => {
+		const p = await prefix();
+		const byPath = new Map<string, UnmergedPath>();
+		for (const entry of fields(await raw(['ls-files', '-u', '-z', '--full-name', '--', ':/']))) {
+			const tab = entry.indexOf('\t');
+			const stage = entry.slice(0, tab).split(' ')[2];
+			const full = entry.slice(tab + 1);
+			const u = byPath.get(full) ?? { path: full, base: false, ours: false, theirs: false };
+			if (stage === '1') u.base = true;
+			if (stage === '2') u.ours = true;
+			if (stage === '3') u.theirs = true;
+			byPath.set(full, u);
+		}
+		const unmerged: UnmergedPath[] = [];
+		const outside: string[] = [];
+		for (const [full, u] of byPath) {
+			if (full.startsWith(p)) unmerged.push({ ...u, path: full.slice(p.length) });
+			else outside.push(full);
+		}
+		return { unmerged, outside };
+	};
 
 	return {
 		async installed() {
@@ -170,7 +220,8 @@ export function nodeGitRunner(vaultPath: string, opts: GitRunnerOptions = {}): G
 				const counted = upstream ? await maybe(['rev-list', '--count', '@{u}..HEAD']) : await maybe(['rev-list', '--count', 'HEAD', '--not', '--remotes']);
 				ahead = Number(counted ?? 0);
 			}
-			return { branch, operation, remotes, upstream, ahead };
+			const pullFrom = upstream ?? (branch && remotes.includes('origin') ? `origin/${branch}` : null);
+			return { branch, operation, remotes, upstream, ahead, pullFrom, hasCommits: await hasHead() };
 		},
 
 		async changes() {
@@ -185,14 +236,7 @@ export function nodeGitRunner(vaultPath: string, opts: GitRunnerOptions = {}): G
 
 		async staged() {
 			// --relative: vault-relative paths from git itself, whatever diff.relative says.
-			const parts = fields(await raw(['diff', '--cached', '--name-status', '-z', '--no-renames', '--relative', '--', '.']));
-			const out: GitChange[] = [];
-			for (let i = 0; i + 1 < parts.length; i += 2) {
-				const letter = parts[i]!.charAt(0);
-				const code: GitChange['code'] = letter === 'A' ? 'A' : letter === 'D' ? 'D' : 'M';
-				out.push({ code, path: parts[i + 1]! });
-			}
-			return out;
+			return nameStatus(await raw(['diff', '--cached', '--name-status', '-z', '--no-renames', '--relative', '--', '.']));
 		},
 
 		async isIgnored(path) {
@@ -298,7 +342,7 @@ export function nodeGitRunner(vaultPath: string, opts: GitRunnerOptions = {}): G
 		},
 
 		async commit(subject, body) {
-			await write(['commit', '-q', '-m', subject, '-m', body]);
+			await write(['commit', '-q', '-m', subject, ...(body === '' ? [] : ['-m', body])]);
 			return (await raw(['rev-parse', '--short', 'HEAD'])).trim();
 		},
 
@@ -315,6 +359,96 @@ export function nodeGitRunner(vaultPath: string, opts: GitRunnerOptions = {}): G
 			} catch (e) {
 				throw withoutProgress(gitMessage(e));
 			}
+		},
+
+		async fetch() {
+			// Git picks the branch's remote, else origin.
+			try {
+				await pusher.raw(['fetch', '--progress']);
+			} catch (e) {
+				throw withoutProgress(gitMessage(e));
+			}
+		},
+
+		async countBetween(from, to) {
+			if ((await maybe(['rev-parse', '-q', '--verify', `${to}^{commit}`])) === null) throw new Error(`${to} doesn't exist yet`);
+			return Number((await raw(['rev-list', '--count', `${from}..${to}`, '--'])).trim());
+		},
+
+		async readFile(ref, path, maxBytes) {
+			return blob(`${ref}:${await repoPath(path)}`, maxBytes, `${path} in ${ref}`);
+		},
+
+		async lastCommitted(path, maxBytes) {
+			const last = await maybe(literal(['log', '-1', '--format=%H', '--', path]));
+			if (last === null) return null;
+			const full = await repoPath(path);
+			// The last commit that touched it may be the one that deleted it: then its parent has it.
+			let commit = last;
+			const has = await git.raw(['cat-file', '-e', `${commit}:${full}`]).then(() => true, () => false);
+			if (!has) commit = `${last}^`;
+			const bytes = await blob(`${commit}:${full}`, maxBytes, `${path} in ${commit}`);
+			if (!bytes) return null;
+			const [sha, date] = (await raw(['show', '-s', '--format=%h%x00%cs', commit, '--'])).trim().split('\0');
+			return { sha: sha!, date: date!, bytes };
+		},
+
+		async changesBetween(from, to) {
+			return nameStatus(await raw(['diff', '--name-status', '-z', '--no-renames', '--relative', from, to, '--', '.']));
+		},
+
+		head() {
+			return maybe(['rev-parse', '-q', '--verify', 'HEAD']);
+		},
+
+		async merge(ref, subject): Promise<MergeResult> {
+			try {
+				await write(['merge', '--ff', '--no-edit', '-m', subject, ref]);
+			} catch (e) {
+				const left = await unmergedNow();
+				if (left.unmerged.length === 0 && left.outside.length === 0) throw e;
+				return { fastForward: false, ...left };
+			}
+			const now = (await raw(['rev-parse', 'HEAD'])).trim();
+			const theirs = (await raw(['rev-parse', `${ref}^{commit}`])).trim();
+			return { fastForward: now === theirs, unmerged: [], outside: [] };
+		},
+
+		async takeSide(path, side) {
+			await write(literal(['checkout', `--${side}`, '--', path]));
+			await write(literal(['add', '--', path]));
+		},
+
+		async keepBoth(path, copyPath) {
+			await write(literal(['checkout', '--theirs', '--', path]));
+			mkdirSync(dirname(vaultFile(copyPath)), { recursive: true });
+			renameSync(vaultFile(path), vaultFile(copyPath));
+			await write(literal(['checkout', '--ours', '--', path]));
+			await write(literal(['add', '--', path, copyPath]));
+		},
+
+		async dropPath(path) {
+			await write(literal(['rm', '-q', '-f', '--ignore-unmatch', '--', path]));
+		},
+
+		async stagePaths(paths) {
+			if (paths.length > 0) await write(literal(['add', '--', ...paths]));
+		},
+
+		async abortMerge() {
+			await write(['merge', '--abort']);
+		},
+
+		async outsideChanges() {
+			const p = await prefix();
+			if (p === '') return 0;
+			const all = fields(await raw(['status', '--porcelain=v1', '-z', '-uall', '--no-renames', '--', ':/']));
+			return all.filter((entry) => !entry.slice(3).startsWith(p)).length;
+		},
+
+		async discardTracked() {
+			await write(['reset', '-q', '--', '.']);
+			if ((await raw(['ls-tree', '-r', '--name-only', 'HEAD', '--', '.'])).trim() !== '') await write(['checkout', '-q', 'HEAD', '--', '.']);
 		},
 	};
 }

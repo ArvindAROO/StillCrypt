@@ -73,16 +73,47 @@ Tick each line only when you saw what it says.
 Use a vault copy outside any other repository, with `git init`, a local `user.name` and `user.email`, and a bare repository in a local folder as `origin` (`git init --bare <folder>`, then `git remote add origin <folder>`). Nothing should reach a real remote.
 
 - [ ] Before `git init`, the Git section is greyed and hovering it says "This vault isn't in a Git repository." With `git` missing from PATH it says Git isn't installed.
-- [ ] While unlocked, the section is greyed with "Lock the vault first. Commit and push work only on a locked vault."
+- [ ] While unlocked, Commit, Pull and Push are greyed with "Lock the vault first. Commit, pull and push work only on a locked vault." Discard changes stays usable.
 - [ ] While locked, the line above the buttons counts the changes; **Show the commit message** lists the subject and one `M`/`A`/`D` line per path.
-- [ ] **Commit** shows "Committed <sha>: StillCrypt: ..." and `git show HEAD:<a note>` is encrypted; `.gitattributes` with `* -text` is in the commit.
+- [ ] **Commit** shows "Committed <sha>: StillCrypt: ..." and `git show HEAD:<a note>` is encrypted; `.gitattributes` with `* -text` and `stillcrypt.json -merge` is in the commit.
 - [ ] **Commit** again with nothing changed shows "Nothing to commit."
 - [ ] **Push** is greyed with no remote ("This repository has no remote to push to."); with `origin` set it sends the commit ("Pushed 1 commit to origin/main.") and is greyed again ("Nothing to push: ...").
 - [ ] A push the remote rejects (commit something else to the bare repository from another clone first) shows "The push failed" with Git's words, and closes with its X.
 - [ ] During a merge in the repository the section is greyed with "Finish the merge or rebase in progress first."
 - [ ] With Settings, Files and links, Deleted files set to "Move to Obsidian trash (.trash folder)" (the default is the system trash, which leaves no `.trash/`), deleting a note shows "Deleted notes in .trash/ aren't encrypted" in the Git section; adding `.trash/` to `.gitignore` removes it.
 - [ ] In a repository with commits from before setup, "Earlier commits are still readable" names the count; closed with its X, it stays closed after restarting Obsidian.
-- [ ] With a `.gitattributes` that has other rules, StillCrypt leaves it alone and the card shows the `* -text` line to add.
+- [ ] With a `.gitattributes` that has other rules, StillCrypt leaves it alone and the card shows the lines it lacks ("Add a line" for one, "Add lines" for two). A `.gitattributes` with only `* -text` (an M5a vault) gets `stillcrypt.json -merge` added at the next commit.
+
+### Pull
+
+For these, clone the bare repository into a second folder (the "other device"), open it as a second vault in Obsidian or change its files with git, commit and push from there.
+
+- [ ] **Pull** is greyed with "Commit your changes first. ..." while anything in the vault is uncommitted, and with "This repository has no remote to pull from." with no remote.
+- [ ] Nothing new on the remote: "Already up to date."
+- [ ] New commits from the other device only: "Pulled <n> commits from origin/main: ..." and the notes match the other device's.
+- [ ] A note changed on both: "Merged 1 commit from origin/main. 1 file became a conflict copy." `<name> (remote conflict).md` sits next to the note, the card lists it, `git log -1` is the merge commit, and unlocking shows both versions.
+- [ ] A setting changed on the other device only: it arrives in `stillcrypt.json` after the pull.
+- [ ] Settings changed on both devices (even different ones): "Pull can't merge this automatically: stillcrypt.json was changed on both devices. ..." and `git status` is clean, no merge in progress.
+- [ ] The other device changes the password and pushes, this one has nothing new: Pull fast-forwards, the vault stays Locked, and the new password unlocks it (a remembered key asks for the password again).
+- [ ] The other device changes the password and both have new commits: "Pull can't merge this automatically: this vault and origin/main use different passwords, ..." and nothing changes.
+- [ ] With a remote that can't be reached (point `origin` at a folder that doesn't exist), Pull shows Git's words and nothing changes.
+- [ ] Dot files (commit `.obsidian/` on both devices for these): an uncommitted change to `.obsidian/workspace.json` alone doesn't grey Pull.
+- [ ] The same dot file changed and committed on both: the pull merges with no `(remote conflict)` copy of it, keeps this device's version, and the notice ends "Kept this device's version of 1 dot file: <path>."
+- [ ] A dot file changed here (not committed) that the other device also changed and pushed: Pull shows Git's refusal, and nothing changes.
+
+### Discard changes
+
+- [ ] Locked, a changed note: **Discard changes** asks "Discard 1 changed? ...", Cancel leaves it, Discard puts it back and says "Discarded 1 changed."
+- [ ] Unlocked: the confirmation says the vault ends up locked; afterwards the panel says Locked and the notes are the committed ones.
+- [ ] Nothing changed: "Nothing to discard." without asking.
+- [ ] An untracked new note goes to the system trash (check the system trash), and the vault is back at the last commit.
+- [ ] On a branch with no commits, it is greyed with "Nothing to go back to: this branch has no commits yet."
+- [ ] A changed dot file (edit `.gitignore`): the confirmation shows the "Not only notes and attachments" card listing `M .gitignore`; a new one inside `.obsidian/` is listed with "(to the system trash)".
+- [ ] A vault inside a bigger repository, with a changed file outside the vault folder: the confirmation says "1 changed file outside the vault folder stays as it is.", and Discard leaves that file alone.
+
+### Restore stillcrypt.json
+
+- [ ] Delete `stillcrypt.json` (and commit the deletion, or not): the "stillcrypt.json was deleted" card says "Commit <sha> from <date> still has it." and **Restore from Git** brings it back ("Restored stillcrypt.json from commit <sha>. Commit it to keep it.").
 
 ## Obsidian versions
 

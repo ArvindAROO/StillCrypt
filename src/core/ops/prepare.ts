@@ -10,7 +10,7 @@ import { describeProblem, scanVault, type ScanResult } from '../state';
 import type { Change, TxnOptions } from '../txn/engine';
 import { ensureGitignored } from '../txn/gitignore';
 import { acquireOpLock } from '../txn/op-lock';
-import { assertSafeWorkDir } from '../txn/paths';
+import { assertSafeWorkDir, JOURNAL_PATH } from '../txn/paths';
 
 export interface OpContext {
 	store: FileStore;
@@ -39,6 +39,23 @@ export async function withVault<T>(ctx: OpContext, run: (p: Prepared) => Promise
 			throw new StillCryptError('VAULT_PROBLEMS', `the vault has problems, so nothing was changed: ${scan.problems.map(describeProblem).join('; ')}`);
 		}
 		return await run({ config, configStat, scan });
+	} finally {
+		await release();
+	}
+}
+
+/**
+ * The op lock without the config read and the scan, for what must work while stillcrypt.json is broken or the
+ * scan finds problems (Discard, Restore: each can be the fix). A journal still refuses: recovery comes first.
+ */
+export async function withOpLock<T>(ctx: OpContext, run: () => Promise<T>): Promise<T> {
+	const { store } = ctx;
+	await assertSafeWorkDir(store);
+	const release = await acquireOpLock(store, ctx.host);
+	try {
+		await ensureGitignored(store);
+		if (await store.exists(JOURNAL_PATH)) throw new StillCryptError('RECOVERY_NEEDED', 'an earlier operation did not finish; run recovery first');
+		return await run();
 	} finally {
 		await release();
 	}

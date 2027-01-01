@@ -12,8 +12,6 @@ export type NoticeId =
 	| 'recovering'
 	| 'conflict'
 	| 'broken-config'
-	| 'newer-config'
-	| 'newer-files'
 	| 'problems'
 	| 'new-password'
 	| 'no-config'
@@ -21,6 +19,7 @@ export type NoticeId =
 	| 'mixed'
 	| 'too-large'
 	| 'no-footer'
+	| 'conflict-copies'
 	| 'trash'
 	| 'history'
 	| 'gitattributes';
@@ -33,6 +32,9 @@ export interface Notice {
 	body: string[];
 	list: string[];
 	closable: boolean;
+	/** A button in the card. */
+	action?: { kind: 'restore-config' };
+	actionLabel?: string;
 }
 
 export interface NoticeContext {
@@ -40,6 +42,8 @@ export interface NoticeContext {
 	rememberedSalt: string | null;
 	recovery: null | 'running' | { conflicts: string[]; blocked: RecoveryBlock };
 	pendingNewPassword: boolean;
+	/** The last commit with stillcrypt.json, when the file is missing (from the Git status). */
+	configInHistory?: { sha: string; date: string } | null;
 }
 
 const DEFAULTS = 'encrypt every note, links on, tags and attachments off';
@@ -106,26 +110,8 @@ export function noticesFor(c: NoticeContext): Notice[] {
 		else if (broken.differences.length > 0) body.push(`The two versions differ in ${listing(broken.differences.map((f) => FIELD_NAMES[f]))}.`);
 		if (broken.differences?.includes('password')) body.push('A different password means the other device changed it, or was set up separately.');
 		out.push(note('broken-config', 'err', false, 'stillcrypt.json has a merge conflict', body));
-	} else if (broken?.newer) {
-		out.push(
-			note('newer-config', 'err', false, 'stillcrypt.json is from a newer StillCrypt', [
-				'Update StillCrypt on this device to use this vault. Nothing will be locked or unlocked until then.',
-			]),
-		);
 	} else if (broken) {
 		out.push(note('broken-config', 'err', false, 'stillcrypt.json is damaged', [`${broken.reason}. Nothing will be locked or unlocked until it's fixed.`]));
-	}
-	if (s.newerFiles.length > 0) {
-		out.push(
-			note(
-				'newer-files',
-				'err',
-				false,
-				'Some files are from a newer StillCrypt',
-				['Update StillCrypt on this device to open them. Nothing will be locked or unlocked until then.'],
-				s.newerFiles,
-			),
-		);
 	}
 	if (s.problems.length > 0) {
 		out.push(note('problems', 'err', false, 'The vault has problems, so nothing will change', ['Fix these, then try again:'], s.problems));
@@ -146,7 +132,14 @@ export function noticesFor(c: NoticeContext): Notice[] {
 			s.state === 'locked' || s.state === 'mixed'
 				? `Locked files keep their password, but this lock uses the default settings (${DEFAULTS}). If it was deleted by mistake, put it back before locking.`
 				: `This lock uses the default settings (${DEFAULTS}) and a new password. If it was deleted by mistake, put it back before locking.`;
-		out.push(note('no-config', 'warn', true, title, [body]));
+		const card = note('no-config', 'warn', true, title, [body]);
+		const inGit = c.configInHistory;
+		if (inGit) {
+			card.body.push(`Commit ${inGit.sha} from ${inGit.date} still has it.`);
+			card.action = { kind: 'restore-config' };
+			card.actionLabel = 'Restore from Git';
+		}
+		out.push(card);
 	}
 	if (s.state === 'unlocked' && s.configPresent) {
 		out.push(note('unlocked', 'warn', true, 'The vault is unlocked', ['Notes are plaintext on this disk. Lock before you commit, or before you step away.']));
@@ -177,10 +170,25 @@ export function noticesFor(c: NoticeContext): Notice[] {
 	return out;
 }
 
-/** The cards inside the Git section (design section 12, M5a decisions), in display order. */
-export function gitNoticesFor(g: GitStatus, historyDismissed: boolean): Notice[] {
+/** The cards inside the Git section (design section 12, M5a and M5b decisions), in display order. */
+export function gitNoticesFor(g: GitStatus, historyDismissed: boolean, copies: string[]): Notice[] {
 	if (g.kind !== 'repo') return [];
 	const out: Notice[] = [];
+	if (copies.length > 0) {
+		const n = copies.length;
+		out.push(
+			note(
+				'conflict-copies',
+				'warn',
+				true,
+				`${files(n)} ${plural(n, 'was', 'were')} changed on both devices`,
+				[
+					"This device's version stays as it is. The other device's version is saved as a separate note in the same folder, named '<name> (remote conflict)'. Both stay encrypted: unlock to compare them, keep what you want, and delete the copy.",
+				],
+				copies,
+			),
+		);
+	}
 	if (g.trashExposed) {
 		out.push(
 			note('trash', 'warn', true, "Deleted notes in .trash/ aren't encrypted", [
@@ -196,15 +204,19 @@ export function gitNoticesFor(g: GitStatus, historyDismissed: boolean): Notice[]
 			]),
 		);
 	}
-	if (g.gitattributes === 'other-rules') {
+	const missing = g.gitattributes.missing;
+	if (g.gitattributes.state === 'other-rules' && missing.length > 0) {
+		const one = missing.length === 1;
 		out.push(
 			note(
 				'gitattributes',
 				'info',
 				true,
-				'Add a line to .gitattributes',
-				["This vault's .gitattributes has rules of its own, so StillCrypt didn't change it. Add this line so Git never changes the line endings of encrypted files:"],
-				['* -text'],
+				one ? 'Add a line to .gitattributes' : 'Add lines to .gitattributes',
+				[
+					`This vault's .gitattributes has rules of its own, so StillCrypt didn't change it. Add ${one ? 'this line' : 'these lines'} so Git never changes the line endings of encrypted files, and never writes conflict markers into stillcrypt.json:`,
+				],
+				missing,
 			),
 		);
 	}
@@ -218,6 +230,11 @@ export class Dismissals {
 
 	close(id: NoticeId): void {
 		this.closed.add(id);
+	}
+
+	/** Shows a closed card again (a new pull's conflict copies). */
+	reopen(id: NoticeId): void {
+		this.closed.delete(id);
 	}
 
 	visible(notices: Notice[], state: PanelState): Notice[] {

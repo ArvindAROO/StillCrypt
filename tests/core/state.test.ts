@@ -103,14 +103,14 @@ describe('scanVault', () => {
 		const r = await scanVault(store, config());
 		expect(r.problems).toEqual([
 			{ kind: 'damaged-header', path: 'fake.md' },
-			{ kind: 'unsupported-version', path: 'future.md' },
+			{ kind: 'damaged-header', path: 'future.md' },
 		]);
 		expect(r.encrypted.map((e) => e.path)).toEqual(['fake.md', 'future.md']);
 		expect(r.toEncrypt.map(pk)).toEqual([{ path: 'empty.md', kind: 'markdown' }]);
 		expect(r.state).toBe('mixed');
 	});
 
-	it('a newer cipher suite counts as a newer StillCrypt too, and says so', async () => {
+	it('an unknown cipher suite is a damaged header too', async () => {
 		const locked = await lockA('x.md', '# X');
 		const text = new TextDecoder().decode(locked);
 		const b64 = text.split('\n')[1]!;
@@ -118,8 +118,8 @@ describe('scanVault', () => {
 		bytes[1] = 2;
 		const forged = text.replace(b64, btoa(String.fromCharCode(...bytes)));
 		const r = await scanVault(memoryStore({ 'x.md': forged }), config());
-		expect(r.problems).toEqual([{ kind: 'unsupported-version', path: 'x.md' }]);
-		expect(describeProblem(r.problems[0]!)).toBe('from a newer StillCrypt: x.md');
+		expect(r.problems).toEqual([{ kind: 'damaged-header', path: 'x.md' }]);
+		expect(describeProblem(r.problems[0]!)).toBe('damaged header: x.md');
 	});
 
 	describe('files over the size limit (owner, 2026-12-28)', () => {

@@ -292,6 +292,33 @@
 	overflow-wrap: anywhere;
 }
 
+/* Discard (M5b): full width under the Git buttons, red text, outlined. */
+.stillcrypt-discard-wrap {
+	margin: 0 0 var(--size-4-1);
+}
+
+.stillcrypt-discard-wrap button.stillcrypt-discard {
+	width: 100%;
+	color: var(--text-error);
+	background: transparent;
+	box-shadow: none;
+	border: 1px solid var(--background-modifier-border);
+}
+
+.stillcrypt-discard-wrap button.stillcrypt-discard:hover:not(:disabled) {
+	border-color: var(--text-error);
+}
+
+.stillcrypt-discard-wrap button.stillcrypt-discard:disabled {
+	opacity: 0.5;
+	cursor: not-allowed;
+}
+
+/* A button inside a card (Restore from Git). */
+.stillcrypt-card-action {
+	margin-top: var(--size-4-1);
+}
+
 .stillcrypt-git-msg {
 	color: var(--text-error);
 	font-size: var(--font-ui-smaller);
@@ -307,5 +334,14 @@
 	border-radius: var(--radius-s);
 	padding: var(--size-4-2);
 	margin: var(--size-4-1) 0;
+	color: var(--text-muted);
+}
+
+/* Discard's confirmation: the dot-file warning and the line about changes outside the vault folder. */
+.stillcrypt-discard-dots {
+	margin: 0 0 var(--size-4-3);
+}
+
+.stillcrypt-discard-outside {
 	color: var(--text-muted);
 }

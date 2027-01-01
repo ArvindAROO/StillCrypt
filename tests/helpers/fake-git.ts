@@ -1,9 +1,10 @@
 /**
  * A GitRunner over the memory store, for core and session tests. The "repository" is the vault itself: HEAD
  * is a snapshot of files, addAll copies the vault (minus .stillcrypt/ and ignored paths) into the index, and
- * staged() compares the index with HEAD. Every call is logged in `calls`.
+ * staged() compares the index with HEAD. Every call is logged in `calls`. Merges are not faked: pull is tested on
+ * real git (tests/node/pull.test.ts); the merge methods here only log and fail.
  */
-import type { GitChange, GitRepo, GitRunner } from '../../src/core/ports';
+import type { GitChange, GitRepo, GitRunner, MergeResult } from '../../src/core/ports';
 import type { MemoryStore } from './memory-store';
 
 interface Entry {
@@ -24,6 +25,14 @@ export interface FakeGitOptions {
 	/** commit() and push() reject with this, as git's message. */
 	commitError?: string;
 	pushError?: string;
+	/** fetch() rejects with this. */
+	fetchError?: string;
+	/** What outsideChanges() reports. */
+	outside?: number;
+	/** What a pull finds: commits behind and ahead, and what merge() returns (else merge() rejects). */
+	pull?: { behind: number; ahead: number; merge: MergeResult };
+	/** What lastCommitted() returns, by path. */
+	history?: Record<string, { sha: string; date: string; bytes: Uint8Array }>;
 }
 
 export type FakeGit = GitRunner & {
@@ -40,6 +49,8 @@ export const defaultRepo = (over: Partial<GitRepo> = {}): GitRepo => ({
 	remotes: ['origin'],
 	upstream: 'origin/main',
 	ahead: 0,
+	pullFrom: over.upstream === undefined ? 'origin/main' : over.upstream,
+	hasCommits: true,
 	...over,
 });
 
@@ -145,6 +156,65 @@ export function fakeGit(store: MemoryStore, opts: FakeGitOptions = {}): FakeGit 
 			const target = fake.repoState?.upstream ?? `origin/${fake.repoState?.branch ?? 'main'}`;
 			if (fake.repoState) fake.repoState = { ...fake.repoState, ahead: 0, upstream: target };
 			return Promise.resolve(target);
+		},
+		fetch() {
+			calls.push('fetch');
+			return opts.fetchError ? Promise.reject(new Error(opts.fetchError)) : Promise.resolve();
+		},
+		countBetween(from, to) {
+			calls.push(`countBetween ${from} ${to}`);
+			return Promise.resolve(from === 'HEAD' ? (opts.pull?.behind ?? 0) : (opts.pull?.ahead ?? 0));
+		},
+		readFile(ref, path) {
+			calls.push(`readFile ${ref} ${path}`);
+			return Promise.resolve(null);
+		},
+		lastCommitted(path) {
+			calls.push(`lastCommitted ${path}`);
+			return Promise.resolve(opts.history?.[path] ?? null);
+		},
+		changesBetween(from, to) {
+			calls.push(`changesBetween ${from} ${to}`);
+			return Promise.resolve([]);
+		},
+		head() {
+			calls.push('head');
+			return Promise.resolve(fake.repoState?.hasCommits === false ? null : 'abc1234');
+		},
+		merge(ref) {
+			calls.push(`merge ${ref}`);
+			return opts.pull ? Promise.resolve(opts.pull.merge) : Promise.reject(new Error('fakeGit does not merge: test pull on real git'));
+		},
+		takeSide(path) {
+			calls.push(`takeSide ${path}`);
+			return Promise.reject(new Error('fakeGit does not merge'));
+		},
+		keepBoth(path) {
+			calls.push(`keepBoth ${path}`);
+			return Promise.reject(new Error('fakeGit does not merge'));
+		},
+		dropPath(path) {
+			calls.push(`dropPath ${path}`);
+			return Promise.resolve();
+		},
+		stagePaths(paths) {
+			calls.push(`stagePaths ${paths.join(',')}`);
+			return Promise.resolve();
+		},
+		abortMerge() {
+			calls.push('abortMerge');
+			return Promise.resolve();
+		},
+		outsideChanges() {
+			calls.push('outsideChanges');
+			return Promise.resolve(opts.outside ?? 0);
+		},
+		discardTracked() {
+			calls.push('discardTracked');
+			// Tracked files go back to HEAD (git's writes, not the operation's); files HEAD doesn't have stay.
+			for (const [path, e] of head) store.put(path, e.bytes);
+			index = null;
+			return Promise.resolve();
 		},
 	};
 	return fake;

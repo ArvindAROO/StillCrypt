@@ -13,7 +13,6 @@ const status = (over: Partial<VaultStatus> = {}): VaultStatus => ({
 	brokenConfig: null,
 	settings: null,
 	problems: [],
-	newerFiles: [],
 	...over,
 });
 const ctx = (over: Partial<NoticeContext> = {}, s: Partial<VaultStatus> = {}): NoticeContext => ({
@@ -27,6 +26,15 @@ const ids = (c: NoticeContext): NoticeId[] => noticesFor(c).map((n) => n.id);
 const one = (c: NoticeContext, id: NoticeId) => noticesFor(c).find((n) => n.id === id)!;
 
 describe('noticesFor (design section 13)', () => {
+	it('no-config with a commit that still has it: the date, and Restore from Git', () => {
+		const c = ctx({ configInHistory: { sha: 'abc1234', date: '2026-12-29' } }, { state: 'locked', configPresent: false, plaintext: 0, encrypted: 4 });
+		const n = one(c, 'no-config');
+		expect(n.body[n.body.length - 1]).toBe('Commit abc1234 from 2026-12-29 still has it.');
+		expect(n.action).toEqual({ kind: 'restore-config' });
+		expect(n.actionLabel).toBe('Restore from Git');
+		expect(one(ctx({}, { state: 'locked', configPresent: false, plaintext: 0, encrypted: 4 }), 'no-config').action).toBeUndefined();
+	});
+
 	it('unlocked: only the reminder that the vault is unlocked', () => {
 		expect(ids(ctx())).toEqual(['unlocked']);
 		expect(one(ctx(), 'unlocked')).toMatchObject({ tone: 'warn', title: 'The vault is unlocked', closable: true });
@@ -91,35 +99,9 @@ describe('noticesFor (design section 13)', () => {
 	});
 
 	it('a damaged stillcrypt.json gives the reason', () => {
-		const n = one(ctx({}, { state: 'broken-config', brokenConfig: { conflict: false, newer: false, reason: 'version: must be 1' } }), 'broken-config');
+		const n = one(ctx({}, { state: 'broken-config', brokenConfig: { conflict: false, reason: 'version: must be 1' } }), 'broken-config');
 		expect(n.title).toBe('stillcrypt.json is damaged');
 		expect(n.body[0]).toBe("version: must be 1. Nothing will be locked or unlocked until it's fixed.");
-	});
-
-	it('a stillcrypt.json from a newer StillCrypt asks for an update, not a fix', () => {
-		const c = ctx({}, { state: 'broken-config', brokenConfig: { conflict: false, newer: true, reason: 'x' } });
-		expect(ids(c)).toEqual(['newer-config']);
-		expect(one(c, 'newer-config')).toEqual({
-			id: 'newer-config',
-			tone: 'err',
-			closable: false,
-			title: 'stillcrypt.json is from a newer StillCrypt',
-			body: ['Update StillCrypt on this device to use this vault. Nothing will be locked or unlocked until then.'],
-			list: [],
-		});
-	});
-
-	it('files from a newer StillCrypt get their own card, before other problems', () => {
-		const c = ctx({}, { state: 'mixed', newerFiles: ['x.md'], problems: ["can't read: a.md"] });
-		expect(one(c, 'newer-files')).toEqual({
-			id: 'newer-files',
-			tone: 'err',
-			closable: false,
-			title: 'Some files are from a newer StillCrypt',
-			body: ['Update StillCrypt on this device to open them. Nothing will be locked or unlocked until then.'],
-			list: ['x.md'],
-		});
-		expect(ids(c).slice(0, 2)).toEqual(['newer-files', 'problems']);
 	});
 
 	it('recovery, its conflicts, scan problems and a pending new password cannot be closed', () => {
@@ -155,5 +137,17 @@ describe('Dismissals', () => {
 		const shown = noticesFor(ctx({ pendingNewPassword: true }));
 		d.close('new-password');
 		expect(d.visible(shown, 'unlocked').map((n) => n.id)).toContain('new-password');
+	});
+});
+
+describe('Dismissals.reopen', () => {
+	it('a closed card shows again after reopen, in the same state', () => {
+		const d = new Dismissals();
+		const card = { id: 'conflict-copies' as const, tone: 'warn' as const, title: 't', body: [], list: [], closable: true };
+		d.visible([card], 'locked');
+		d.close('conflict-copies');
+		expect(d.visible([card], 'locked')).toEqual([]);
+		d.reopen('conflict-copies');
+		expect(d.visible([card], 'locked')).toEqual([card]);
 	});
 });

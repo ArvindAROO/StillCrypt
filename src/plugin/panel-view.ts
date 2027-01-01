@@ -3,14 +3,14 @@
  * draws: what to show comes from status.ts and notices.ts, and every action goes through the session. After
  * every action the vault is scanned again, so the panel never takes its state from an outcome.
  */
-import { ItemView, Notice, setIcon, setTooltip, type WorkspaceLeaf } from 'obsidian';
+import { ItemView, Modal, Notice, setIcon, setTooltip, type App, type WorkspaceLeaf } from 'obsidian';
 import { isValidPattern } from '../core/config/config';
-import { commitMessage } from '../core/git/changes';
+import { commitMessage, summarize } from '../core/git/changes';
 import type { VaultSettings } from '../core/ops/settings';
 import type { ProgressEvent } from '../core/txn/engine';
-import { gitFirstLine, gitHeadline, gitReason, pushReason, type GitStatus } from './git-status';
+import { discardExtras, discardReason, gitFirstLine, gitHeadline, gitReason, pullReason, pushReason, type GitStatus } from './git-status';
 import { shouldIdleLock } from './idle';
-import { describeError, STALE_KEY } from './messages';
+import { describeError, keptSentence, STALE_KEY } from './messages';
 import { guardOpenFiles } from './note-guard';
 import { Dismissals, gitNoticesFor, noticesFor, type Notice as Card } from './notices';
 import { isIdleMinutes, rememberConfig, type PluginData } from './plugin-data';
@@ -23,7 +23,49 @@ export const VIEW_TYPE = 'stillcrypt-panel';
 
 const files = (n: number) => `${n} ${n === 1 ? 'file' : 'files'}`;
 
-type Busy = { label: string; op: OpName; event: ProgressEvent | null };
+/** `phase` is what a Git step says it is doing (Pull reports fetching, then merging). */
+type Busy = { label: string; op: OpName; event: ProgressEvent | null; phase?: string };
+
+const GIT_OPS: ReadonlySet<OpName> = new Set(['commit', 'push', 'pull', 'discard']);
+const commits = (n: number) => `${n} ${n === 1 ? 'commit' : 'commits'}`;
+
+/**
+ * Discard's confirmation (the approved mockup): resolves true only for the Discard button. It warns when dot files
+ * (.obsidian/ and the like) are among the changes, and says how many changes outside the vault folder stay.
+ */
+function confirmDiscard(app: App, text: string, extras: { dots: string[]; outside: string }): Promise<boolean> {
+	return new Promise((resolve) => {
+		let decided = false;
+		const modal = new (class extends Modal {
+			onOpen(): void {
+				this.titleEl.setText('Discard changes?');
+				this.contentEl.createEl('p', { text });
+				if (extras.dots.length > 0) {
+					const card = this.contentEl.createDiv({ cls: 'stillcrypt-card stillcrypt-card-warn stillcrypt-discard-dots' });
+					card.createDiv({ cls: 'stillcrypt-card-icon', text: '!' });
+					const body = card.createDiv();
+					body.createSpan({ cls: 'stillcrypt-card-title', text: 'Not only notes and attachments' });
+					body.createEl('p', { text: 'These are discarded too:' });
+					const list = body.createEl('ul');
+					for (const line of extras.dots) list.createEl('li', { text: line });
+				}
+				if (extras.outside) this.contentEl.createEl('p', { cls: 'stillcrypt-discard-outside', text: extras.outside });
+				const row = this.contentEl.createDiv({ cls: 'modal-button-container' });
+				row.createEl('button', { text: 'Cancel' }).addEventListener('click', () => this.close());
+				row.createEl('button', { cls: 'mod-warning stillcrypt-discard-go', text: 'Discard' }).addEventListener('click', () => {
+					decided = true;
+					resolve(true);
+					this.close();
+				});
+			}
+			onClose(): void {
+				this.contentEl.empty();
+				if (!decided) resolve(false);
+			}
+		})(app);
+		modal.open();
+	});
+}
 
 const minutes = (n: number) => `${n} ${n === 1 ? 'minute' : 'minutes'}`;
 const PASSWD_HINT = 'At least 12 characters.';
@@ -96,6 +138,12 @@ export class PanelView extends ItemView {
 	private pushWrapEl!: HTMLElement;
 	private pushEl!: HTMLButtonElement;
 	private gitMsgEl!: HTMLElement;
+	private pullWrapEl!: HTMLElement;
+	private pullEl!: HTMLButtonElement;
+	private discardWrapEl!: HTMLElement;
+	private discardEl!: HTMLButtonElement;
+	/** The last pull's conflict copies, for the card, until it is closed or the next pull. */
+	private copies: string[] = [];
 	private pushFailEl!: HTMLElement;
 
 	private vaultEl!: HTMLDetailsElement;
@@ -283,7 +331,8 @@ export class PanelView extends ItemView {
 		// Cards.
 		this.cardsEl.empty();
 		if (s) {
-			const notices = noticesFor({ status: s, rememberedSalt: this.plugin.settings.configSalt, recovery, pendingNewPassword: pending });
+			const configInHistory = this.gitStatus?.kind === 'repo' ? this.gitStatus.configInHistory : null;
+			const notices = noticesFor({ status: s, rememberedSalt: this.plugin.settings.configSalt, recovery, pendingNewPassword: pending, configInHistory });
 			for (const n of this.dismissals.visible(notices, conflict ? 'recovering' : s.state)) this.drawCard(n, this.cardsEl);
 		}
 
@@ -573,8 +622,13 @@ export class PanelView extends ItemView {
 		this.gitFilesEl = this.gitFilesWrap.createEl('ul', { cls: 'stillcrypt-git-files stillcrypt-hidden' });
 		const buttons = f.createDiv({ cls: 'stillcrypt-git-buttons' });
 		this.commitEl = buttons.createDiv().createEl('button', { cls: 'stillcrypt-commit', text: 'Commit' });
+		this.pullWrapEl = buttons.createDiv({ cls: 'stillcrypt-pull-wrap' });
+		this.pullEl = this.pullWrapEl.createEl('button', { cls: 'stillcrypt-pull', text: 'Pull' });
 		this.pushWrapEl = buttons.createDiv({ cls: 'stillcrypt-push-wrap' });
 		this.pushEl = this.pushWrapEl.createEl('button', { cls: 'stillcrypt-push', text: 'Push' });
+		// Outside the fieldset: Discard stays usable while the vault is unlocked (owner, 2026-12-31).
+		this.discardWrapEl = details.createDiv({ cls: 'stillcrypt-discard-wrap' });
+		this.discardEl = this.discardWrapEl.createEl('button', { cls: 'stillcrypt-discard', text: 'Discard changes' });
 		this.gitMsgEl = details.createDiv({ cls: 'stillcrypt-git-msg' });
 		this.pushFailEl = details.createDiv();
 
@@ -585,6 +639,8 @@ export class PanelView extends ItemView {
 		});
 		this.registerDomEvent(this.commitEl, 'click', () => void this.onCommit());
 		this.registerDomEvent(this.pushEl, 'click', () => void this.onPush());
+		this.registerDomEvent(this.pullEl, 'click', () => void this.onPull());
+		this.registerDomEvent(this.discardEl, 'click', () => void this.onDiscard());
 	}
 
 	/** Where Push sends: the upstream, or origin/<branch> on the first push. */
@@ -598,13 +654,20 @@ export class PanelView extends ItemView {
 		const g = this.gitStatus;
 		this.gitSubEl.setText(g ? gitHeadline(g) : '');
 		this.gitCardsEl.empty();
-		if (g && s) for (const n of this.dismissals.visible(gitNoticesFor(g, this.plugin.settings.historyDismissed), conflict ? 'recovering' : s.state)) this.drawCard(n, this.gitCardsEl);
-		const reason = this.gitError || (g ? gitReason(g, { state: s?.state ?? null, busy: this.blocked, conflict }) : 'Reading the Git repository...');
+		if (g && s) for (const n of this.dismissals.visible(gitNoticesFor(g, this.plugin.settings.historyDismissed, this.copies), conflict ? 'recovering' : s.state)) this.drawCard(n, this.gitCardsEl);
+		const ctx = { state: s?.state ?? null, busy: this.blocked, conflict };
+		const reason = this.gitError || (g ? gitReason(g, ctx) : 'Reading the Git repository...');
 		const pushWhy = reason || (g ? pushReason(g) : '');
+		const pullWhy = reason || (g ? pullReason(g) : '');
+		const discardWhy = this.gitError || (g ? discardReason(g, ctx) : 'Reading the Git repository...');
 		this.gitFields.disabled = reason !== '';
 		this.tooltip(this.gitControlsEl, reason);
 		this.pushEl.disabled = pushWhy !== '';
 		this.tooltip(this.pushWrapEl, reason === '' ? pushWhy : '');
+		this.pullEl.disabled = pullWhy !== '';
+		this.tooltip(this.pullWrapEl, reason === '' ? pullWhy : '');
+		this.discardEl.disabled = discardWhy !== '';
+		this.tooltip(this.discardWrapEl, discardWhy);
 		this.gitLineEl.setText(reason || (g ? gitFirstLine(g) : ''));
 		const changes = !reason && g?.kind === 'repo' ? g.changes : [];
 		this.gitFilesWrap.toggleClass('stillcrypt-hidden', changes.length === 0);
@@ -682,6 +745,84 @@ export class PanelView extends ItemView {
 		await this.refresh();
 	}
 
+	private async onPull(): Promise<void> {
+		const session = this.plugin.session;
+		if (!session || this.blocked) return;
+		this.setGitMessage('');
+		this.pushFailure = null;
+		this.copies = [];
+		this.busy = { label: 'Pulling...', op: 'pull', event: null };
+		this.render();
+		const outcome = await this.guarded(() =>
+			session.pull((phase) => {
+				if (this.busy) this.busy = { ...this.busy, phase };
+				this.renderProgress();
+			}),
+		);
+		if (outcome.kind === 'up-to-date') new Notice('Already up to date.');
+		else if (outcome.kind === 'pulled') {
+			const n = commits(outcome.commits);
+			const kept = outcome.kept.length > 0 ? ` ${keptSentence(outcome.kept)}` : '';
+			if (outcome.fastForward) new Notice(`${outcome.summary ? `Pulled ${n} from ${outcome.from}: ${outcome.summary}.` : `Pulled ${n} from ${outcome.from}.`}${kept}`);
+			else {
+				const k = outcome.copies.length;
+				const made = k === 0 ? '' : k === 1 ? ' 1 file became a conflict copy.' : ` ${k} files became conflict copies.`;
+				new Notice(`Merged ${n} from ${outcome.from}.${made}${kept}`);
+			}
+			this.copies = outcome.copies;
+			if (outcome.copies.length > 0) this.dismissals.reopen('conflict-copies');
+		} else if (outcome.kind === 'outside-conflicts') {
+			this.copies = outcome.copies;
+			if (outcome.copies.length > 0) this.dismissals.reopen('conflict-copies');
+			this.setGitMessage(
+				`Files outside the vault folder conflict: ${outcome.outside.join(', ')}. StillCrypt handled the vault's own files; resolve these in a terminal, then commit the merge.${outcome.kept.length > 0 ? ` ${keptSentence(outcome.kept)}` : ''}`,
+			);
+		} else this.setGitMessage(outcome.message);
+		await this.refresh();
+	}
+
+	private async onDiscard(): Promise<void> {
+		const session = this.plugin.session;
+		if (!session || this.blocked || this.gitStatus?.kind !== 'repo') return;
+		// Read now, not from the last refresh: Obsidian sends no events for .obsidian/, and that's what the card warns about.
+		const preview = await session.discardPreview();
+		if (preview.kind === 'error') {
+			this.setGitMessage(preview.message);
+			return;
+		}
+		if (preview.changes.length === 0) {
+			new Notice('Nothing to discard.');
+			return;
+		}
+		const text =
+			this.status?.state === 'locked'
+				? `Discard ${summarize(preview.changes)}? Changed and deleted files go back to the last commit; added files go to the system trash. Changes can't be brought back.`
+				: "Discard every change since the last commit? The vault goes back to the last commit and ends up locked. Notes changed or deleted since then are lost, and new notes go to the system trash as plaintext. Changes can't be brought back.";
+		if (!(await confirmDiscard(this.app, text, discardExtras(preview.changes, preview.outside)))) return;
+		// Something may have started while the confirmation was open.
+		if (this.blocked) return;
+		this.setGitMessage('');
+		this.pushFailure = null;
+		this.busy = { label: 'Discarding...', op: 'discard', event: null, phase: 'Discarding changes' };
+		this.render();
+		const outcome = await this.guarded(() => session.discard());
+		if (outcome.kind === 'nothing') new Notice('Nothing to discard.');
+		else if (outcome.kind === 'discarded') {
+			new Notice(outcome.summary ? `Discarded ${outcome.summary}.` : 'Discarded every change since the last commit. The vault is back at the last commit.');
+		} else this.setGitMessage(outcome.message);
+		await this.refresh();
+	}
+
+	private async onRestoreConfig(): Promise<void> {
+		const session = this.plugin.session;
+		if (!session || this.blocked) return;
+		this.setGitMessage('');
+		const outcome = await session.restoreConfig();
+		if (outcome.kind === 'restored') new Notice(`Restored stillcrypt.json from commit ${outcome.sha}. Commit it to keep it.`);
+		else this.setGitMessage(outcome.message);
+		await this.refresh();
+	}
+
 	private onProgress(op: OpName, event: ProgressEvent): void {
 		if (this.busy) this.busy = { ...this.busy, op: op === 'recover' ? this.busy.op : op, event };
 		this.renderProgress();
@@ -699,11 +840,17 @@ export class PanelView extends ItemView {
 				for (const item of n.list) ul.createEl('li', { text: item });
 			}
 		});
+		if (n.action && n.actionLabel) {
+			const button = body.createEl('button', { cls: 'stillcrypt-card-action', text: n.actionLabel });
+			button.disabled = this.blocked;
+			button.addEventListener('click', () => void this.onRestoreConfig());
+		}
 		if (n.closable) {
 			const x = card.createEl('button', { cls: 'stillcrypt-card-close', attr: { 'aria-label': 'Dismiss' } });
 			setIcon(x, 'x');
 			x.addEventListener('click', () => {
 				this.dismissals.close(n.id);
+				if (n.id === 'conflict-copies') this.copies = [];
 				// The history card closes for good on this device (design section 12, M5a decisions).
 				if (n.id === 'history') void this.plugin.saveSettings({ ...this.plugin.settings, historyDismissed: true });
 				this.render();
@@ -714,15 +861,19 @@ export class PanelView extends ItemView {
 	private renderProgress(): void {
 		const b = this.busy;
 		if (!b || !this.phaseEl) return;
-		const git = b.op === 'commit' || b.op === 'push';
+		const git = GIT_OPS.has(b.op);
 		this.cancelEl.toggleClass('stillcrypt-hidden', git);
 		if (git) {
 			// Git reports no sizes: no count and a full bar, and it can't be cancelled from the panel.
-			this.phaseEl.setText(b.op === 'commit' ? 'Committing' : `Pushing to ${this.pushTarget()}`);
+			const phase = b.phase ?? (b.op === 'commit' ? 'Committing' : b.op === 'push' ? `Pushing to ${this.pushTarget()}` : '');
+			this.phaseEl.setText(phase);
 			this.countEl.setText('');
 			this.fileEl.setText('');
 			this.fillEl.setCssProps({ '--stillcrypt-progress': '100%' });
-			this.footnoteEl.setText('Git is running. The vault stays locked until it finishes.');
+			const guarded = 'Git is running. Open notes were saved and closed, and reopen when this finishes.';
+			this.footnoteEl.setText(
+				b.op === 'pull' ? `${guarded} The vault stays locked.` : b.op === 'discard' ? guarded : 'Git is running. The vault stays locked until it finishes.',
+			);
 			return;
 		}
 		const e = b.event;

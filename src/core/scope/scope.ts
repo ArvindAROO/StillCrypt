@@ -22,9 +22,14 @@ export function isAlwaysExcluded(path: string): boolean {
 	return path.toLowerCase() === CONFIG_PATH || path.split('/').some((segment) => segment.startsWith('.'));
 }
 
+/** A path with a part that starts with a dot (.obsidian/, .gitignore): never encrypted, and Pull keeps this device's version. */
+export function isDotPath(path: string): boolean {
+	return path.split('/').some((segment) => segment.startsWith('.'));
+}
+
 /** A folder the vault walk never enters. */
 export function isAlwaysExcludedDir(dirPath: string): boolean {
-	return dirPath.split('/').some((segment) => segment.startsWith('.'));
+	return isDotPath(dirPath);
 }
 
 export function compileScope(config: VaultConfig): Scope {

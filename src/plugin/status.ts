@@ -16,7 +16,7 @@ export type PanelState = 'setup' | 'unlocked' | 'locked' | 'mixed' | 'recovering
 
 export type BrokenConfig =
 	| { conflict: true; /** null when a side of the conflict doesn't parse either */ differences: ConfigField[] | null }
-	| { conflict: false; /** written by a newer StillCrypt: not damaged */ newer: boolean; reason: string };
+	| { conflict: false; reason: string };
 
 export interface VaultStatus {
 	state: PanelState;
@@ -32,10 +32,8 @@ export interface VaultStatus {
 	brokenConfig: BrokenConfig | null;
 	/** The "This vault" settings from stillcrypt.json (or the defaults); null while recovering or broken. */
 	settings: VaultSettings | null;
-	/** describeProblem() of each scan problem, except files from a newer StillCrypt. */
+	/** describeProblem() of each scan problem. */
 	problems: string[];
-	/** Files whose format version or cipher suite is newer than this StillCrypt reads. */
-	newerFiles: string[];
 }
 
 const empty = (over: Partial<VaultStatus>): VaultStatus => ({
@@ -49,7 +47,6 @@ const empty = (over: Partial<VaultStatus>): VaultStatus => ({
 	brokenConfig: null,
 	settings: null,
 	problems: [],
-	newerFiles: [],
 	...over,
 });
 
@@ -60,9 +57,8 @@ export async function readStatus(store: FileStore): Promise<VaultStatus> {
 	try {
 		({ config, present } = await readConfig(store));
 	} catch (e) {
-		if (!(e instanceof StillCryptError) || (e.code !== 'BAD_CONFIG' && e.code !== 'NEWER_CONFIG')) throw e;
-		const brokenConfig: BrokenConfig = e.code === 'NEWER_CONFIG' ? { conflict: false, newer: true, reason: e.message } : await describeBroken(store, e.message);
-		return empty({ state: 'broken-config', brokenConfig });
+		if (!(e instanceof StillCryptError) || e.code !== 'BAD_CONFIG') throw e;
+		return empty({ state: 'broken-config', brokenConfig: await describeBroken(store, e.message) });
 	}
 	const scan = await scanVault(store, config);
 	const state = scan.state === 'unlocked' && needsSetup(config, scan) ? 'setup' : scan.state;
@@ -76,14 +72,13 @@ export async function readStatus(store: FileStore): Promise<VaultStatus> {
 		footerOff: !config.footer.links && !config.footer.tags,
 		brokenConfig: null,
 		settings: { scope: config.scope, attachments: config.attachments, footer: config.footer },
-		problems: scan.problems.filter((p) => p.kind !== 'unsupported-version').map(describeProblem),
-		newerFiles: scan.problems.flatMap((p) => (p.kind === 'unsupported-version' ? [p.path] : [])),
+		problems: scan.problems.map(describeProblem),
 	};
 }
 
 async function describeBroken(store: FileStore, reason: string): Promise<BrokenConfig> {
 	const sides = splitConflict(utf8Decode(await store.read(CONFIG_PATH)));
-	if (!sides) return { conflict: false, newer: false, reason };
+	if (!sides) return { conflict: false, reason };
 	try {
 		return { conflict: true, differences: configDifferences(parseConfig(utf8Encode(sides.ours)), parseConfig(utf8Encode(sides.theirs))) };
 	} catch {

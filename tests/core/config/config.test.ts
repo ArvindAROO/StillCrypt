@@ -44,14 +44,8 @@ function rejects(json: unknown, field: string) {
 }
 
 describe('parseConfig', () => {
-	it('a whole-number version above 1 is from a newer StillCrypt, not damaged', () => {
-		expect(() => parse({ ...base(), version: 2 })).toThrow(
-			expect.objectContaining({ code: 'NEWER_CONFIG', message: expect.stringContaining('newer StillCrypt (version 2)') as unknown }),
-		);
-	});
-
-	it('a newer version that also adds a setting is still newer, not an unknown setting', () => {
-		expect(() => parse({ ...base(), version: 2, newOption: true })).toThrow(expect.objectContaining({ code: 'NEWER_CONFIG' }));
+	it('a version other than 1 is a bad config, like any other', () => {
+		expect(() => parse({ ...base(), version: 2 })).toThrow(expect.objectContaining({ code: 'BAD_CONFIG', message: expect.stringContaining('version') as unknown }));
 	});
 
 	it('fills in the defaults for a minimal config', () => {

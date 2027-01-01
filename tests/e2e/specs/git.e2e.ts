@@ -51,7 +51,7 @@ describe('Git section (design section 12, M5a decisions)', () => {
 		await setUpAndLock();
 		await unlock();
 		await refreshPanels();
-		assert.equal(await tooltip('.stillcrypt-git-controls'), 'Lock the vault first. Commit and push work only on a locked vault.');
+		assert.equal(await tooltip('.stillcrypt-git-controls'), 'Lock the vault first. Commit, pull and push work only on a locked vault.');
 	});
 
 	it('locked: commit records encrypted notes with a path-only message', async () => {
@@ -65,7 +65,7 @@ describe('Git section (design section 12, M5a decisions)', () => {
 		const v = vaultPath();
 		assert.match(git(v, 'log', '-1', '--format=%s'), /^StillCrypt: \d+ added$/);
 		assert.match(git(v, 'show', 'HEAD:Project X.md'), /^```stillcrypt-v1/);
-		assert.equal(git(v, 'show', 'HEAD:.gitattributes'), '* -text');
+		assert.equal(git(v, 'show', 'HEAD:.gitattributes'), '* -text\nstillcrypt.json -merge');
 	});
 
 	it('commit again with nothing changed shows "Nothing to commit."', async () => {

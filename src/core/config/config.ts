@@ -109,11 +109,6 @@ export function parseConfig(bytes: Uint8Array): VaultConfig {
 	} catch {
 		throw bad('config', 'not valid JSON');
 	}
-	// The version first: a newer StillCrypt's file usually adds settings this one doesn't know.
-	const version = json !== null && typeof json === 'object' && !Array.isArray(json) ? (json as Json).version : undefined;
-	if (typeof version === 'number' && Number.isInteger(version) && version > 1) {
-		throw new StillCryptError('NEWER_CONFIG', `stillcrypt.json was written by a newer StillCrypt (version ${version})`);
-	}
 	const o = object(json, 'config', ['version', 'kdf', 'check', 'scope', 'attachments', 'footer']);
 	if (o.version !== 1) throw bad('version', 'must be 1');
 	if ((o.kdf === undefined) !== (o.check === undefined)) throw bad(o.kdf === undefined ? 'kdf' : 'check', 'kdf and check must be set together');

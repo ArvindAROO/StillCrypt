@@ -19,7 +19,6 @@ export type ScanProblem =
 	| { kind: 'mixed-salts' }
 	| { kind: 'config-mismatch' }
 	| { kind: 'damaged-header'; path: string }
-	| { kind: 'unsupported-version'; path: string }
 	/** Couldn't be listed or read; a lock must not go ahead while it isn't known what this holds (ATM-4). */
 	| { kind: 'unreadable'; path: string };
 
@@ -57,8 +56,6 @@ export function describeProblem(p: ScanProblem): string {
 			return 'stillcrypt.json\'s salt or iterations differ from the encrypted files';
 		case 'damaged-header':
 			return `damaged header: ${p.path}`;
-		case 'unsupported-version':
-			return `from a newer StillCrypt: ${p.path}`;
 		case 'unreadable':
 			return `can't read: ${p.path}`;
 	}
@@ -105,9 +102,7 @@ export async function scanVault(store: FileStore, config: VaultConfig): Promise<
 			else groups.set(key, { salt: toBase64(salt), iterations, count: 1, example: path });
 		} catch (e) {
 			if (!(e instanceof StillCryptError)) throw e;
-			// The file's marker says it is StillCrypt's, so an unknown format version or cipher suite means a newer StillCrypt.
-			const newer = e.code === 'UNSUPPORTED_VERSION' || e.code === 'UNSUPPORTED_SUITE';
-			fileProblems.push(newer ? { kind: 'unsupported-version', path } : { kind: 'damaged-header', path });
+			fileProblems.push({ kind: 'damaged-header', path });
 		}
 	}
 
