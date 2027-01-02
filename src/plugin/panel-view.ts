@@ -84,7 +84,7 @@ const PASSWD_HINT = 'At least 12 characters.';
  * The first pattern line stillcrypt.json would refuse, as the panel's message; null when all are fine.
  * Lines are trimmed and empty ones dropped (design section 13, M4b decisions).
  */
-export function patternLines(text: string): { patterns: string[]; problem: string | null } {
+function patternLines(text: string): { patterns: string[]; problem: string | null } {
 	const patterns = text
 		.split('\n')
 		.map((l) => l.trim())

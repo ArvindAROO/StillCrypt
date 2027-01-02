@@ -8,10 +8,7 @@ describe('scanNote', () => {
 		const text = '---\naliases: [PX]\ntags: [project, finance]\nowner: "[[Alice]]"\n---\nBudget [[data.csv]] #todo\n';
 		const note = scanNote(text);
 		expect(note.frontmatter).toBe('ok');
-		expect(note.links.map((l) => [l.target, l.inProperties])).toEqual([
-			['Alice', true],
-			['data.csv', false],
-		]);
+		expect(note.links.map((l) => l.target)).toEqual(['Alice', 'data.csv']);
 		expect(note.tags).toEqual(['project', 'finance', 'todo']);
 		const prop = note.links[0]!;
 		expect(text.slice(prop.start, prop.end)).toBe('Alice');

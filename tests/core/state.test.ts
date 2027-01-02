@@ -57,7 +57,7 @@ describe('scanVault', () => {
 		const r = await scanVault(store, config({ scope: { mode: 'exclude', patterns: ['Public/**'] } }));
 		expect(r.state).toBe('locked');
 		expect(r.encrypted.map((e) => e.path)).toEqual(['a.md']);
-		expect(r.kdfGroups).toEqual([{ salt: toBase64(A.salt), iterations: 600_000, count: 1, example: 'a.md' }]);
+		expect(r.kdfGroups).toEqual([{ salt: toBase64(A.salt), iterations: 600_000, count: 1 }]);
 	});
 
 	it('is mixed with a locked file and an in-scope plaintext note', async () => {

@@ -20,12 +20,12 @@ export interface PluginData {
 	historyDismissed: boolean;
 }
 
-export const DEFAULT_IDLE_MINUTES = 15;
+const DEFAULT_IDLE_MINUTES = 15;
 export const MAX_IDLE_MINUTES = 1440;
 
 const DEFAULT: PluginData = { version: 1, configSalt: null, remember: false, idleLock: false, idleMinutes: DEFAULT_IDLE_MINUTES, welcomed: false, historyDismissed: false };
 
-export const isIdleMinutes = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= MAX_IDLE_MINUTES;
+const isIdleMinutes = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= MAX_IDLE_MINUTES;
 
 /** The idle minutes field's text as minutes: digits only, 1 to 1440; null for anything else (1e3, -10, 1.5). */
 export function parseIdleMinutes(text: string): number | null {

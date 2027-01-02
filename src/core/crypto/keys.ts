@@ -47,7 +47,7 @@ export async function deriveRootKey(password: string, p: KdfParams): Promise<Uin
 	return new Uint8Array(bits);
 }
 
-export async function deriveSubkeys(root: Uint8Array): Promise<VaultKeys> {
+async function deriveSubkeys(root: Uint8Array): Promise<VaultKeys> {
 	const ikm = await subtle().importKey('raw', bufferOf(root), 'HKDF', false, ['deriveKey', 'deriveBits']);
 	const hkdf = (info: string): HkdfParams => ({
 		name: 'HKDF',

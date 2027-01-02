@@ -30,14 +30,14 @@ jobs:
       # Byte-exact fixtures and golden files must not get CRLF line endings on Windows.
       - run: git config --global core.autocrlf false
       # No token left in .git/config for the dependencies and test tools that run after this step.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
       - run: npm ci
@@ -65,17 +65,17 @@ jobs:
     steps:
       - run: git config --global core.autocrlf false
       # No token left in .git/config for the dependencies and test tools that run after this step.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
       - run: npm ci
       - run: npm run build
       - run: "! grep -qE 'wdio|obsidian-launcher' main.js"
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: .obsidian-cache
           key: obsidian-${{ runner.os }}-${{ hashFiles('tests/e2e/obsidian-versions.json', 'tests/e2e/versions.json') }}

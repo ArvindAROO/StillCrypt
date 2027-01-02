@@ -27,7 +27,6 @@ export interface KdfGroup {
 	salt: string;
 	iterations: number;
 	count: number;
-	example: string;
 }
 
 export interface ScanResult {
@@ -104,7 +103,7 @@ export async function scanVault(store: FileStore, config: VaultConfig): Promise<
 			const key = `${toBase64(salt)}:${iterations}`;
 			const group = groups.get(key);
 			if (group) group.count++;
-			else groups.set(key, { salt: toBase64(salt), iterations, count: 1, example: path });
+			else groups.set(key, { salt: toBase64(salt), iterations, count: 1 });
 		} catch (e) {
 			if (!(e instanceof StillCryptError)) throw e;
 			fileProblems.push({ kind: 'damaged-header', path });

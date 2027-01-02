@@ -29,7 +29,6 @@ export interface LinkRef {
 	/** Offsets of the whole link, from `[[`/`![[`/`[`/`![` to `]]`/`)`. */
 	linkStart: number;
 	linkEnd: number;
-	inProperties: boolean;
 }
 
 type Range = [number, number];
@@ -56,7 +55,7 @@ const OPT_OUT_KEY = 'stillcrypt-links';
 /** Obsidian counts a property as a link only when its whole value is one wikilink. */
 const WHOLE_VALUE_LINK = /^\s*!?\[\[[^[\]\r\n]+?\]\]\s*$/;
 
-export function isExternal(target: string): boolean {
+function isExternal(target: string): boolean {
 	return SCHEME.test(target) || target.startsWith('//');
 }
 
@@ -150,7 +149,6 @@ function wikiLinks(text: string, offset: number, excluded: readonly Range[]): Li
 			end: start + path.length + offset,
 			linkStart: at + offset,
 			linkEnd: at + m[0].length + offset,
-			inProperties: false,
 		});
 	}
 	return out;
@@ -183,7 +181,6 @@ function markdownLinks(text: string, offset: number, a: BodyAnalysis): LinkRef[]
 			end: from + path.length + offset,
 			linkStart: n.from + offset,
 			linkEnd: n.to + offset,
-			inProperties: false,
 		});
 	}
 	return out;
@@ -212,7 +209,7 @@ export interface NoteSyntax {
 	frontmatter: 'none' | 'ok' | 'invalid';
 	/** The YAML boolean `stillcrypt-links: false` (LNK-7). */
 	linksOptOut: boolean;
-	/** Property links first (`inProperties: true`), then body links. */
+	/** Property links first, then body links. */
 	links: LinkRef[];
 	/** Frontmatter tags first, then body tags; not deduplicated. */
 	tags: string[];
@@ -261,7 +258,7 @@ export function scanNote(text: string): NoteSyntax {
 			if (key === 'key' || !isScalar(node) || typeof node.value !== 'string' || !node.range) return;
 			if (!WHOLE_VALUE_LINK.test(node.value)) return;
 			const [from, to] = node.range;
-			for (const l of wikiLinks(yamlSource.slice(from, to), fm.yamlStart + from, [])) propLinks.push({ ...l, inProperties: true });
+			for (const l of wikiLinks(yamlSource.slice(from, to), fm.yamlStart + from, [])) propLinks.push(l);
 		},
 	});
 	let data: unknown;

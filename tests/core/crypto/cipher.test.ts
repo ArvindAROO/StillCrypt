@@ -1,11 +1,17 @@
 import * as fc from 'fast-check';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { openPayload, sealPayload } from '../../../src/core/crypto/cipher';
+import { openPayload, sealParts } from '../../../src/core/crypto/cipher';
 import { deriveVaultKeys, newKdfParams, type VaultKeys } from '../../../src/core/crypto/keys';
 import { StillCryptError } from '../../../src/core/errors';
 import { bufferOf, bytesEqual, concatBytes, toBase64, utf8Encode } from '../../../src/core/format/bytes';
 import { encodeAad, parsePayload } from '../../../src/core/format/payload';
 import { keysFor, loadVectors } from '../../helpers/vectors';
+
+/** The whole payload, as a container holds it. */
+async function sealPayload(keys: VaultKeys, p: Parameters<typeof sealParts>[1], plaintext: Uint8Array): Promise<Uint8Array> {
+	const { header, sealed } = await sealParts(keys, p, plaintext);
+	return concatBytes(header, sealed);
+}
 
 const v = loadVectors();
 const params = { salt: v.kdf.salt, iterations: v.kdf.iterations };

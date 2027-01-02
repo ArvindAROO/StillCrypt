@@ -31,3 +31,13 @@ it('pins every dependency exactly, to the version the lock file installs', () =>
 	const loose = Object.entries(all).filter(([name, spec]) => spec !== lock.packages[`node_modules/${name}`]?.version);
 	expect(loose).toEqual([]);
 });
+
+// The Python reference too: one exact version per line, with the package's own marker where it has one.
+it('pins every Python reference dependency exactly', () => {
+	const lines = readFileSync('reference/python/requirements.txt', 'utf8')
+		.split('\n')
+		.map((l) => l.trim())
+		.filter((l) => l !== '' && !l.startsWith('#'));
+	expect(lines.filter((l) => !/^[A-Za-z0-9_.-]+==[0-9][0-9A-Za-z.]*(; .+)?$/.test(l))).toEqual([]);
+	expect(lines.length).toBeGreaterThan(0);
+});

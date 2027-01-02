@@ -29,12 +29,6 @@ export async function sealParts(
 	return { header: concatBytes(aad, iv), sealed: new Uint8Array(sealed) };
 }
 
-/** Deterministic AES-256-GCM: the same keys, params and plaintext always give the same bytes. */
-export async function sealPayload(keys: VaultKeys, p: KdfParams, plaintext: Uint8Array): Promise<Uint8Array> {
-	const { header, sealed } = await sealParts(keys, p, plaintext);
-	return concatBytes(header, sealed);
-}
-
 /** Decrypts and re-checks the synthetic IV (FORMAT.md section 8). */
 export async function openPayload(keys: VaultKeys, payload: Uint8Array): Promise<Uint8Array> {
 	const { aad, iv, sealed } = parsePayload(payload);
