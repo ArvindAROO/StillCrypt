@@ -116,6 +116,16 @@ describe('session gitStatus', () => {
 		expect(await new VaultSession(memoryStore({}), host).gitStatus({ skipHistory: false })).toEqual({ kind: 'no-git' });
 	});
 
+	it('without a runner, every Git action says Git is missing', async () => {
+		const s = new VaultSession(memoryStore({}), host);
+		const noGit = { kind: 'error', message: "Git isn't installed on this computer, or StillCrypt can't find it." };
+		expect(await s.commit()).toEqual(noGit);
+		expect(await s.push()).toEqual(noGit);
+		expect(await s.pull(() => undefined)).toEqual(noGit);
+		expect(await s.discard()).toEqual(noGit);
+		expect(await s.restoreConfig()).toEqual(noGit);
+	});
+
 	it('the history count is read once, and again after a commit', async () => {
 		const { s, git } = session(await locked(), { beforeSetup: 3 });
 		expect(await s.gitStatus({ skipHistory: false })).toMatchObject({ plaintextHistory: 3 });

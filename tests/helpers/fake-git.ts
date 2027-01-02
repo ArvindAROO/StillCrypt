@@ -201,10 +201,6 @@ export function fakeGit(store: MemoryStore, opts: FakeGitOptions = {}): FakeGit 
 			calls.push(`dropPath ${path}`);
 			return Promise.resolve();
 		},
-		stagePaths(paths) {
-			calls.push(`stagePaths ${paths.join(',')}`);
-			return Promise.resolve();
-		},
 		abortMerge() {
 			calls.push('abortMerge');
 			return Promise.resolve();

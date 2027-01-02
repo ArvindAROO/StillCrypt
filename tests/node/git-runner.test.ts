@@ -431,19 +431,6 @@ describe('nodeGitRunner: pull and discard primitives (M5b)', () => {
 		expect(git(ours, 'ls-files', '-u').trim()).toBe('');
 	});
 
-	it('stagePaths stages a file written by hand during a merge', async () => {
-		const { ours, theirs } = pair({ 'stillcrypt.json': 'base' });
-		pushFrom(theirs, 'stillcrypt.json', 'theirs');
-		put(ours, 'stillcrypt.json', 'ours');
-		commitAll(ours);
-		const g = runner(ours);
-		await g.fetch();
-		await g.merge('origin/main', 'm');
-		put(ours, 'stillcrypt.json', 'merged');
-		await g.stagePaths(['stillcrypt.json']);
-		expect(git(ours, 'ls-files', '-u').trim()).toBe('');
-	});
-
 	it('discardTracked restores changed and deleted files and unstages new ones, inside the vault only', async () => {
 		const root = repo();
 		put(root, 'other.md', 'o');

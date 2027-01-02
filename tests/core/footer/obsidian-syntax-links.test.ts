@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { scanBodyLinks } from '../../../src/core/footer/obsidian-syntax';
+import { scanBody } from '../../../src/core/footer/obsidian-syntax';
+
+const scanBodyLinks = (text: string, offset: number) => scanBody(text, offset).links;
 
 const links = (text: string) => scanBodyLinks(text, 0).map((l) => ({ kind: l.kind, embed: l.embed, target: l.target, subpath: l.subpath }));
 const targets = (text: string) => scanBodyLinks(text, 0).map((l) => l.target);

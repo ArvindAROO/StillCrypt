@@ -122,11 +122,6 @@ function analyse(text: string): BodyAnalysis {
 	return { excluded: code, mdLinks };
 }
 
-/** Code, inline code, HTML blocks, tags and comments, and processing instructions, sorted by start. */
-export function excludedRanges(text: string): Array<[number, number]> {
-	return analyse(text).excluded;
-}
-
 function wikiLinks(text: string, offset: number, excluded: readonly Range[]): LinkRef[] {
 	const out: LinkRef[] = [];
 	for (const m of text.matchAll(WIKILINK)) {
@@ -211,16 +206,6 @@ export function scanBody(text: string, offset: number): { links: LinkRef[]; tags
 	const analysis = analyse(text);
 	const links = [...wikiLinks(text, offset, analysis.excluded), ...markdownLinks(text, offset, analysis)].sort((x, y) => x.start - y.start);
 	return { links, tags: bodyTags(text, analysis.excluded, links, offset) };
-}
-
-/** Links in body text, sorted by position. Offsets are text index + `offset`. */
-export function scanBodyLinks(text: string, offset: number): LinkRef[] {
-	return scanBody(text, offset).links;
-}
-
-/** Tags in body text without the #, in order of appearance, not deduplicated. */
-export function scanBodyTags(text: string): string[] {
-	return scanBody(text, 0).tags;
 }
 
 export interface NoteSyntax {

@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { scanBodyTags } from '../../../src/core/footer/obsidian-syntax';
+import { scanBody } from '../../../src/core/footer/obsidian-syntax';
+
+const scanBodyTags = (text: string) => scanBody(text, 0).tags;
 
 describe('scanBodyTags', () => {
 	it('reads tags and stops at punctuation', () => {

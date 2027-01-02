@@ -1,4 +1,4 @@
-import { base64, hex } from '@scure/base';
+import { base64 } from '@scure/base';
 import { BASE64_LINE_LENGTH } from '../constants';
 import { StillCryptError } from '../errors';
 
@@ -35,10 +35,6 @@ export function readUint32BE(b: Uint8Array, offset: number): number {
 
 export function toBase64(b: Uint8Array): string {
 	return base64.encode(b);
-}
-
-export function toHex(b: Uint8Array): string {
-	return hex.encode(b);
 }
 
 /** Standard padded base64 in canonical form only (FORMAT.md sections 9, 13). */

@@ -133,7 +133,6 @@ export class PanelView extends ItemView {
 	private gitError = '';
 	/** Git's words from the last failed push, until the next commit or push. */
 	private pushFailure: string | null = null;
-	private gitEl!: HTMLDetailsElement;
 	private gitSubEl!: HTMLElement;
 	private gitCardsEl!: HTMLElement;
 	private gitControlsEl!: HTMLElement;
@@ -165,7 +164,6 @@ export class PanelView extends ItemView {
 	private patternsEl!: HTMLTextAreaElement;
 	private vaultMsgEl!: HTMLElement;
 
-	private deviceEl!: HTMLDetailsElement;
 	private rememberEl!: HTMLInputElement;
 	private idleEl!: HTMLInputElement;
 	private idleMinutesEl!: HTMLInputElement;
@@ -534,7 +532,6 @@ export class PanelView extends ItemView {
 
 	private buildDeviceSettings(root: HTMLElement): void {
 		const { details, sub } = this.section(root, 'device-settings', 'This device');
-		this.deviceEl = details;
 		sub.setText('not shared');
 		this.rememberEl = this.toggleRow(details, 'stillcrypt-remember', 'Remember until Obsidian closes', "Keeps the key in memory so you aren't asked again until Obsidian quits.");
 		this.idleEl = this.toggleRow(
@@ -617,7 +614,7 @@ export class PanelView extends ItemView {
 
 	private renderPasswd(s: VaultStatus | null, recovering: boolean): void {
 		// Hidden until the vault has a password (design section 13).
-		const hidden = !s || s.state === 'setup' || s.state === 'broken-config' || s.state === 'recovering' || recovering;
+		const hidden = !s || s.state === 'setup' || s.state === 'broken-config' || recovering;
 		this.passwdEl.toggleClass('stillcrypt-hidden', hidden);
 		if (!s || hidden) return;
 		const n = s.encrypted;
@@ -651,7 +648,6 @@ export class PanelView extends ItemView {
 	private buildGit(root: HTMLElement): void {
 		const { details, sub } = this.section(root, 'git', 'Git');
 		details.open = true;
-		this.gitEl = details;
 		this.gitSubEl = sub;
 		this.gitCardsEl = details.createDiv({ cls: 'stillcrypt-git-cards' });
 		this.gitControlsEl = details.createDiv({ cls: 'stillcrypt-git-controls' });

@@ -5,7 +5,6 @@ import {
 	fromBase64Strict,
 	readUint32BE,
 	toBase64,
-	toHex,
 	utf8Decode,
 	utf8Encode,
 	wrapBase64,
@@ -46,9 +45,8 @@ describe('bytes helpers', () => {
 		expect(bytesEqual(new Uint8Array([1]), new Uint8Array([1, 2]))).toBe(false);
 	});
 
-	it('concatenates and hex-encodes', () => {
+	it('concatenates', () => {
 		expect(concatBytes(new Uint8Array([1]), new Uint8Array(0), new Uint8Array([2, 3]))).toEqual(new Uint8Array([1, 2, 3]));
-		expect(toHex(new Uint8Array([0, 15, 255]))).toBe('000fff');
 	});
 
 	it('UTF-8 decoding is fatal on invalid input', () => {

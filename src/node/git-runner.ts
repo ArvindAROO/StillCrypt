@@ -447,10 +447,6 @@ export function nodeGitRunner(vaultPath: string, opts: GitRunnerOptions = {}): G
 			await write(literal(['rm', '-q', '-f', '--ignore-unmatch', '--', path]));
 		},
 
-		async stagePaths(paths) {
-			if (paths.length > 0) await write(literal(['add', '--', ...paths]));
-		},
-
 		async abortMerge() {
 			await write(['merge', '--abort']);
 		},

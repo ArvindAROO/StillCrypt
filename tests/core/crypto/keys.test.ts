@@ -6,7 +6,10 @@ import {
 	newKdfParams,
 	validateKdfParams,
 } from '../../../src/core/crypto/keys';
-import { toBase64, toHex } from '../../../src/core/format/bytes';
+import { hex } from '@scure/base';
+import { toBase64 } from '../../../src/core/format/bytes';
+
+const toHex = (b: Uint8Array) => hex.encode(b);
 import { loadVectors } from '../../helpers/vectors';
 
 const v = loadVectors();

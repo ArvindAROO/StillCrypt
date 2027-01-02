@@ -148,7 +148,6 @@ export interface GitRunner {
 	keepBoth(path: string, copyPath: string): Promise<void>;
 	/** Resolves an unmerged file by removing it (a dot file deleted on this device). */
 	dropPath(path: string): Promise<void>;
-	stagePaths(paths: string[]): Promise<void>;
 	abortMerge(): Promise<void>;
 	/** Unstages everything under the vault folder and restores tracked files there from HEAD. Untracked files stay. */
 	discardTracked(): Promise<void>;

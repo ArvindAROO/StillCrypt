@@ -110,6 +110,12 @@ function setupProblem(form: FormInput): string | null {
 
 const gitSaid = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
+/** A failure that isn't StillCrypt's own came from git: shown in git's words. */
+function inGitWords(e: unknown): never {
+	if (e instanceof StillCryptError || e instanceof PanelError) throw e;
+	throw new PanelError(`Git said: ${gitSaid(e)}`);
+}
+
 export type SaveOutcome = { kind: 'saved'; written: boolean } | { kind: 'error'; message: string };
 
 type Progress = (op: OpName, e: ProgressEvent) => void;
@@ -203,7 +209,6 @@ export class VaultSession {
 	 * missing or wrong password never touches them. One at a time with every other operation.
 	 */
 	check(state: PanelState, form: FormInput): Promise<CheckOutcome> {
-		if (this.running) return Promise.resolve({ kind: 'error', message: BUSY_MESSAGE });
 		const remembered = state !== 'setup' && form.password === '' ? this.key : null;
 		if (form.password === '' && !remembered) return Promise.resolve({ kind: 'error', message: 'Enter a password.' });
 		if (state === 'setup') {
@@ -218,20 +223,11 @@ export class VaultSession {
 			// As lockVault: nothing in plaintext and a password already set means the lock returns at once.
 			if (state !== 'locked' && scan.toEncrypt.length === 0 && config.kdf && config.check) return go;
 			if (remembered) {
-				const stale = (): Promise<never> => {
-					this.forget();
-					return Promise.reject(new PanelError(STALE_KEY));
-				};
-				await openVault(this.store, config, scan, stale, undefined, remembered);
+				await openVault(this.store, config, scan, this.stale, undefined, remembered);
 				return go;
 			}
-			const confirm: ConfirmNewPassword = (password) => {
-				if (!this.pending) return declineNewPassword(password);
-				if (password !== form.confirm) return Promise.reject(new PanelError('The two passwords differ.'));
-				return Promise.resolve(true);
-			};
 			try {
-				const opened = await openVault(this.store, config, scan, () => Promise.resolve(form.password), state === 'locked' ? undefined : confirm);
+				const opened = await openVault(this.store, config, scan, () => Promise.resolve(form.password), state === 'locked' ? undefined : this.confirmFor(form));
 				// A confirmed new password gets a new salt at the lock: nothing to hand over.
 				return { kind: 'go', key: opened.newPassword ? null : { kdf: opened.kdf, keys: opened.keys, check: opened.check } };
 			} catch (e) {
@@ -251,14 +247,9 @@ export class VaultSession {
 	 * first; the typed password stays the fallback.
 	 */
 	main(state: PanelState, form: FormInput, onProgress: Progress, checked: HeldKey | null = null): Promise<MainOutcome> {
-		if (this.running) return Promise.resolve({ kind: 'error', message: BUSY_MESSAGE });
 		const remembered = !checked && state !== 'setup' && form.password === '' ? this.key : null;
 		const held = checked ?? remembered;
 		if (form.password === '' && !held) return Promise.resolve({ kind: 'error', message: 'Enter a password.' });
-		const stale = (): Promise<never> => {
-			this.forget();
-			return Promise.reject(new PanelError(STALE_KEY));
-		};
 		return this.exclusive(async (signal) => {
 			try {
 				await recoverVault(this.store, this.host, { onProgress: (e) => onProgress('recover', e) });
@@ -268,7 +259,7 @@ export class VaultSession {
 			}
 			const ctx = (op: OpName): OpContext => ({ store: this.store, host: this.host, signal, onProgress: (e) => onProgress(op, e) });
 			if (state === 'locked') {
-				const r = await unlockVault(ctx('unlock'), remembered ? stale : () => Promise.resolve(form.password), { held });
+				const r = await unlockVault(ctx('unlock'), remembered ? this.stale : () => Promise.resolve(form.password), { held });
 				this.keep(r.key);
 				return {
 					kind: 'unlocked',
@@ -277,13 +268,12 @@ export class VaultSession {
 					footerReports: r.footerReports.map((f) => f.path),
 				};
 			}
-			return this.lock(ctx('lock'), form, held, remembered ? stale : null);
+			return this.lock(ctx('lock'), form, held, remembered ? this.stale : null);
 		});
 	}
 
 	/** Change password (design section 11): recovery first, then core's passwd. Remembered keys follow the new password. */
 	changePassword(form: PasswdForm, onProgress: Progress): Promise<PasswdOutcome> {
-		if (this.running) return Promise.resolve({ kind: 'error', message: BUSY_MESSAGE });
 		const refuse = (message: string) => Promise.resolve({ kind: 'error' as const, message });
 		if (form.current === '') return refuse('Enter the current password.');
 		if (form.next === '') return refuse('Enter a new password.');
@@ -311,7 +301,6 @@ export class VaultSession {
 
 	/** Saves the "This vault" settings to stillcrypt.json, one at a time with every other operation. */
 	saveSettings(update: (current: VaultSettings) => VaultSettings): Promise<SaveOutcome> {
-		if (this.running) return Promise.resolve({ kind: 'error', message: BUSY_MESSAGE });
 		return this.exclusive(async () => ({ kind: 'saved' as const, written: (await saveVaultSettings({ store: this.store, host: this.host }, update)).written }));
 	}
 
@@ -326,16 +315,14 @@ export class VaultSession {
 	/** Commit, only while Locked; one at a time with every other operation. Git never locks or unlocks. */
 	commit(): Promise<CommitOutcome> {
 		const git = this.git;
-		if (!git) return Promise.resolve({ kind: 'error', message: NOT_LOCKED });
-		if (this.running) return Promise.resolve({ kind: 'error', message: BUSY_MESSAGE });
+		if (!git) return Promise.resolve({ kind: 'error', message: NO_GIT });
 		return this.exclusive(async () => {
 			try {
 				const r = await commitVault({ store: this.store, host: this.host }, git);
 				this.history = null;
 				return r;
 			} catch (e) {
-				if (e instanceof StillCryptError || e instanceof PanelError) throw e;
-				throw new PanelError(`Git said: ${e instanceof Error ? e.message : String(e)}`);
+				return inGitWords(e);
 			}
 		});
 	}
@@ -343,8 +330,7 @@ export class VaultSession {
 	/** Push the commits not yet on the remote, only while Locked; one at a time with every other operation. */
 	push(): Promise<PushOutcome> {
 		const git = this.git;
-		if (!git) return Promise.resolve({ kind: 'error', message: NOT_LOCKED });
-		if (this.running) return Promise.resolve({ kind: 'error', message: BUSY_MESSAGE });
+		if (!git) return Promise.resolve({ kind: 'error', message: NO_GIT });
 		return this.exclusive(async () => {
 			if ((await readStatus(this.store)).state !== 'locked') throw new PanelError(NOT_LOCKED);
 			const commits = (await git.repo())?.ahead ?? 0;
@@ -352,7 +338,7 @@ export class VaultSession {
 			try {
 				return { kind: 'pushed' as const, commits, target: await git.push() };
 			} catch (e) {
-				return { kind: 'push-failed' as const, gitSays: e instanceof Error ? e.message : String(e) };
+				return { kind: 'push-failed' as const, gitSays: gitSaid(e) };
 			}
 		});
 	}
@@ -364,7 +350,6 @@ export class VaultSession {
 	pull(onPhase: (phase: string) => void): Promise<PullOutcome> {
 		const git = this.git;
 		if (!git) return Promise.resolve({ kind: 'error', message: NO_GIT });
-		if (this.running) return Promise.resolve({ kind: 'error', message: BUSY_MESSAGE });
 		return this.exclusive(async () => {
 			let undone = false;
 			const watched: GitRunner = {
@@ -389,7 +374,6 @@ export class VaultSession {
 		const git = this.git;
 		const trash = this.trash;
 		if (!git) return Promise.resolve({ kind: 'error', message: NO_GIT });
-		if (this.running) return Promise.resolve({ kind: 'error', message: BUSY_MESSAGE });
 		if (!trash) return Promise.resolve({ kind: 'error', message: NO_TRASH });
 		return this.exclusive(async () => {
 			const wasLocked = (await readStatus(this.store)).state === 'locked';
@@ -399,8 +383,7 @@ export class VaultSession {
 				this.pending = false;
 				return { kind: 'discarded' as const, summary: wasLocked ? summarize(r.changes) : null };
 			} catch (e) {
-				if (e instanceof StillCryptError || e instanceof PanelError) throw e;
-				throw new PanelError(`Git said: ${gitSaid(e)}`);
+				return inGitWords(e);
 			}
 		});
 	}
@@ -420,15 +403,28 @@ export class VaultSession {
 	restoreConfig(): Promise<RestoreOutcome> {
 		const git = this.git;
 		if (!git) return Promise.resolve({ kind: 'error', message: NO_GIT });
-		if (this.running) return Promise.resolve({ kind: 'error', message: BUSY_MESSAGE });
 		return this.exclusive(async () => {
 			try {
 				return { kind: 'restored' as const, ...(await restoreConfig({ store: this.store, host: this.host }, git)) };
 			} catch (e) {
-				if (e instanceof StillCryptError || e instanceof PanelError) throw e;
-				throw new PanelError(`Git said: ${gitSaid(e)}`);
+				return inGitWords(e);
 			}
 		});
+	}
+
+	/** A remembered key that no longer fits: forgotten, and the panel says so. */
+	private readonly stale = (): Promise<never> => {
+		this.forget();
+		return Promise.reject(new PanelError(STALE_KEY));
+	};
+
+	/** The new-password confirmation (design section 13): only once the panel has asked for it, and then it must match. */
+	private confirmFor(form: FormInput): ConfirmNewPassword {
+		return (password) => {
+			if (!this.pending) return declineNewPassword(password);
+			if (password !== form.confirm) return Promise.reject(new PanelError('The two passwords differ.'));
+			return Promise.resolve(true);
+		};
 	}
 
 	/** Holds the keys an operation used, while Remember is on. */
@@ -457,13 +453,8 @@ export class VaultSession {
 			if (problem !== null) return Promise.reject(new PanelError(problem));
 			return Promise.resolve(form.password);
 		};
-		const confirmNewPassword: ConfirmNewPassword = (password) => {
-			if (!this.pending) return Promise.resolve(false);
-			if (password !== form.confirm) return Promise.reject(new PanelError('The two passwords differ.'));
-			return Promise.resolve(true);
-		};
 		try {
-			const r = await lockVault(ctx, ask, { confirmNewPassword, held });
+			const r = await lockVault(ctx, ask, { confirmNewPassword: this.confirmFor(form), held });
 			this.pending = false;
 			this.keep(r.key);
 			return { kind: 'locked', encrypted: r.encrypted, newPassword: r.newPassword, tooLarge: r.tooLarge };
@@ -477,7 +468,6 @@ export class VaultSession {
 	}
 
 	private recover(opts: RecoverOptions): Promise<RecoveryOutcome> {
-		if (this.running) return Promise.resolve({ kind: 'error', message: BUSY_MESSAGE });
 		return this.exclusive(async () => {
 			try {
 				return await recoverVault(this.store, this.host, opts);
@@ -498,8 +488,12 @@ export class VaultSession {
 		}
 	}
 
-	/** Runs one operation at a time; any failure becomes an error outcome with the panel's wording. */
+	/**
+	 * Runs one operation at a time: refused while another runs. Any failure becomes an error outcome with the panel's
+	 * wording. `running` is set before the first await, so a second call right after this one is refused too.
+	 */
 	private async exclusive<T extends { kind: string }>(run: (signal: AbortSignal) => Promise<T>): Promise<T | { kind: 'error'; message: string }> {
+		if (this.running) return { kind: 'error', message: BUSY_MESSAGE };
 		const controller = new AbortController();
 		this.running = controller;
 		this.cancelReason = null;
