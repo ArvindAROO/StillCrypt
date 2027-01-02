@@ -1,5 +1,5 @@
 {
-	"//": "The Obsidian versions the end-to-end tests run on: the earliest public release at or after the manifest's minAppVersion (1.13.0 was a beta, which needs an Obsidian account), and the newest release. Each runs on its own installer. Every version here must be in obsidian-versions.json.",
+	"//": "The Obsidian versions the end-to-end tests run on: the manifest's minAppVersion first (tests/lint/manifest.test.ts checks), and the newest release. Each runs on its own installer. Every version here must be in obsidian-versions.json.",
 	"versions": [
 		{ "appVersion": "1.13.4", "installerVersion": "1.13.4" },
 		{ "appVersion": "1.16.2", "installerVersion": "1.16.2" }

@@ -61,6 +61,9 @@
 	"overrides": {
 		"simple-git": {
 			"debug": "4.4.3"
+		},
+		"wdio-obsidian-service": {
+			"tar": "8.2.5"
 		}
 	}
 }

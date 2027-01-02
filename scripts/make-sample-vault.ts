@@ -1,6 +1,6 @@
 /**
  * Builds sample-vault/: a throwaway Obsidian vault with many note shapes and attachment types,
- * plus pre-locked files for the M0 behaviour checks (docs/superpowers/plans/2026-12-26-stillcrypt-roadmap.md).
+ * plus pre-locked files for the M0 behaviour checks listed in its README.
  *
  *   npm run sample-vault [-- <output-dir>]     (default: sample-vault)
  *

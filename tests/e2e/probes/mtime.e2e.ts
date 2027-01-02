@@ -1,5 +1,5 @@
 /**
- * The modified-time probe (roadmap, "M4 checks to verify explicitly" #1). It records what Obsidian notices when
+ * The modified-time probe behind the design's "Modified times are not restored" (section 13). It records what Obsidian notices when
  * a note is replaced the way the transaction engine replaces it (written to staging, renamed over the note),
  * with the original modified time put back, and once more without, as the control. It asserts nothing about
  * StillCrypt. Run it alone: npx wdio run ./wdio.conf.mts --spec tests/e2e/probes/mtime.e2e.ts

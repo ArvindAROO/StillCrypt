@@ -9,7 +9,7 @@ StillCrypt is a desktop Obsidian plugin that encrypts the notes in a vault in pl
 - **You choose what gets encrypted.** Include or exclude rules (for example, "everything except `Public/**`") decide which files are locked. Attachments are optional.
 - **No lock-in.** Every locked file can be decrypted on its own with just the password, by StillCrypt, by the bundled command-line tool, or by a few lines of code in any language. The format is published.
 
-> **Status: before the first release.** The file format, the encryption core, the vault engine and the command-line tools are done and tested (M1 to M3). The plugin's side panel can lock and unlock, change the password, and has its settings, Remember and idle lock (M4), and can commit, pull and push a locked vault and discard changes (M5). The benchmark and acceptance tests are done (M6). The release (M7) is next. See [Roadmap](#roadmap). Don't use it on a vault you care about yet.
+> **Status: before the first release.** Everything described here is built and tested; the first release is next. Don't use it on a vault you care about yet.
 
 ---
 
@@ -98,6 +98,14 @@ The side panel has a **Git** section with **Commit**, **Pull** and **Push** butt
 - The section warns when `.trash/` would be committed in plaintext, and when the repository has commits from before StillCrypt was set up.
 
 A second computer starts from a clone of the repository: it opens Locked, and the existing password unlocks it.
+
+### Network use and files outside the vault
+
+- StillCrypt makes no network requests of its own: no telemetry, no update checks, no account. Only **Pull** and **Push** reach the network, when you press them, by running your `git`, which connects to the remote set in the repository.
+- Git uses its own configuration, saved logins and SSH keys from outside the vault, as it does in a terminal.
+- When the vault sits inside a bigger repository, Git writes that repository's `.git` folder, which is outside the vault, and **Pull** updates the repository's other files too.
+- **Discard changes** moves new files to the system trash.
+- Everything else StillCrypt reads or writes is inside the vault folder.
 
 ### Safe if something goes wrong
 
@@ -188,25 +196,9 @@ Each is all-or-nothing, and each first finishes or undoes anything a crash left 
 
 `sample-vault/` is a small demo vault with notes, links, tags, attachments, a canvas, a base, and a few pre-locked files. Run `npm run sample-vault:plugin` to build the plugin and copy it into the vault, then open the folder in Obsidian with **Open folder as vault** and turn on community plugins when asked (Settings, Community plugins). StillCrypt's lock icon appears in the left ribbon. The password for its locked files is `stillcrypt sample password`. Rebuild it at any time with `npm run sample-vault`.
 
-## Roadmap
-
-| | Milestone | Status |
-|---|---|---|
-| M0 | Check how Obsidian treats locked notes, footers and file swaps | **Done** |
-| M1 | File format, encryption core, Python reference, test vectors, decrypt CLI | **Done** |
-| M2 | Link and tag footer, rename mapping | **Done** |
-| M3 | Vault engine: config and scope rules, vault state, all-or-nothing lock and unlock, crash recovery, password change, and the `stillcrypt` CLI | **Done** |
-| M4a | Obsidian plugin: side panel, lock and unlock, open-note handling, recovery at startup, end-to-end tests | **Done** |
-| M4b | Plugin settings, remembering the password, idle lock, change password | **Done** |
-| M5a | Git: commit and push from the panel | **Done** |
-| M5b | Git: pull, conflict copies, discard, restore stillcrypt.json | **Done** |
-| M6 | Benchmark and acceptance tests | **Done** |
-| M7 | Release | Planned |
-| Later | Encrypt or decrypt a single file; in-memory decryption; other editors (the core has no Obsidian code) | Ideas |
-
-The design is in [`docs/superpowers/specs/2026-12-26-stillcrypt-design.md`](docs/superpowers/specs/2026-12-26-stillcrypt-design.md).
-
 ## Development
+
+The design is in [`docs/design.md`](docs/design.md).
 
 Needs Node.js 24 or later. The Python reference needs Python 3.9 or later.
 
@@ -237,7 +229,7 @@ These open real Obsidian windows on a temporary copy of `tests/e2e/vaults/basic`
 
 ### Dependencies
 
-Every dependency, runtime and development, and those of the Python reference, is pinned to an exact version (`.npmrc` sets `save-exact=true`, and a test checks `package.json` against `package-lock.json` and that `reference/python/requirements.txt` has only exact versions). A new version is taken only once it is at least 14 days old: `.npmrc` sets `min-release-age=14`, which npm 11.10 and later enforce. `.npmrc` also sets `ignore-scripts=true`, so no package runs code at install time. That also skips this repo's own `version` script, so a version bump is `npm version <x> --ignore-scripts=false`. The end-to-end tooling (WebdriverIO, `wdio-obsidian-service`) is treated as untrusted: it is never bundled into `main.js` (CI checks), it runs with read-only CI permissions and no secrets, and the Obsidian versions it may download are listed in this repo, not fetched from its author.
+Every dependency, runtime and development, and those of the Python reference, is pinned to an exact version (`.npmrc` sets `save-exact=true`, and a test checks `package.json` against `package-lock.json` and that `reference/python/requirements.txt` has only exact versions). A new version is taken only once it is at least 14 days old: `.npmrc` sets `min-release-age=14`, which npm 11.10 and later enforce. One exception: the end-to-end tooling's `tar` is overridden to 8.2.5 on its release day, to move it past the advisories against 7.x (that tooling only uses it to pack a vault for Android, which these tests never run). `.npmrc` also sets `ignore-scripts=true`, so no package runs code at install time. That also skips this repo's own `version` script, so a version bump is `npm version <x> --ignore-scripts=false`. The end-to-end tooling (WebdriverIO, `wdio-obsidian-service`) is treated as untrusted: it is never bundled into `main.js` (CI checks), it runs with read-only CI permissions and no secrets, and the Obsidian versions it may download are listed in this repo, not fetched from its author.
 
 Layout: `src/core/` holds the format, crypto, footer, config, scope rules, vault scan, transaction engine (`txn/`) and operations (`ops/`), with no Obsidian or Node dependencies. `src/node/` has the Node file access and process info. `src/plugin/` is the Obsidian layer. `tools/` has the CLIs. `reference/python/` is the independent implementation that also generates the test vectors.
 

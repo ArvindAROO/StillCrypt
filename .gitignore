@@ -23,9 +23,6 @@ reference/python/.venv/
 __pycache__/
 .pytest_cache/
 
-# superpowers workspace
-.superpowers/
-
 # sample vault: your Obsidian settings and trash for it
 sample-vault/.obsidian/
 # CI logs downloaded for debugging: keep them in logs/, never commit them

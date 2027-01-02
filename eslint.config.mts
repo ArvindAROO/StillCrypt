@@ -17,7 +17,6 @@ export default defineConfig(
 		'reference',
 		'test-vectors',
 		'coverage',
-		'.superpowers',
 		// Obsidian's own settings and the copied plugin (scripts/install-plugin.mjs), git-ignored.
 		'sample-vault/.obsidian',
 		'.obsidian-cache',

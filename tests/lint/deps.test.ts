@@ -23,6 +23,15 @@ it('pins simple-git and debug exactly', () => {
 	expect(lock.packages['node_modules/debug']?.version).toBe('4.4.3');
 });
 
+// The e2e tooling's tar is moved past the 7.x advisories (README, Development). tar 8 is a new API; the one
+// tar call in wdio-obsidian-service packs a vault for Android, which these tests never run.
+it('overrides the e2e tooling tar to 8.2.5', () => {
+	const pkg = JSON.parse(readFileSync('package.json', 'utf8')) as Pkg;
+	expect(pkg.overrides?.['wdio-obsidian-service']?.tar).toBe('8.2.5');
+	const lock = JSON.parse(readFileSync('package-lock.json', 'utf8')) as Lock;
+	expect(lock.packages['node_modules/tar']?.version).toBe('8.2.5');
+});
+
 // README, Development: every dependency is an exact version, the one package-lock.json installs.
 it('pins every dependency exactly, to the version the lock file installs', () => {
 	const pkg = JSON.parse(readFileSync('package.json', 'utf8')) as Pkg & { devDependencies: Record<string, string> };
