@@ -1,6 +1,10 @@
 ca39ace05ac784b218bd9102ea13b5a36d585ad25f09e4e9efa85b3487a03021  electron-chromedriver/darwin-arm64/43.1.1
 8497396e39f5ae08cbb63cf80046fb60e8e2541e7158113bca560ef9d942c3c3  electron-chromedriver/darwin-arm64/45.3.4
+71b031c29f22aeec68612165cb919ff9b19d95e7251af72f642db9a9dd04293e  electron-chromedriver/linux-x64/43.1.1
+349b1780b5788035a0a4f9b2f2b113ae71925837728858f22de67928ecd49ee2  electron-chromedriver/linux-x64/45.3.4
 3e6dcabe4c7f0628cae8bd279f8f066f20365c8d0c4e2b40b31293c4ef6512f1  obsidian-app/obsidian-1.13.4.asar
 a3f3a84ac35e0988bd6459dca30c65beab4dd9945566d46c0c051e282680de15  obsidian-app/obsidian-1.16.2.asar
 c940c3aa012368eeaacc7a0a9ffebf06275e08a17bfa962e679bdd5a9a3d806c  obsidian-installer/darwin-arm64/Obsidian-1.13.4
 24a25cd94b1780ac7cb28e468a792b04f54049d641d57b368dc8c7e1c29f125a  obsidian-installer/darwin-arm64/Obsidian-1.16.2
+1b3a040f7a1a91e7089d779a7c9d3f3d57f7af564ca46883a226e2dbf0a17bb5  obsidian-installer/linux-x64/Obsidian-1.13.4
+1669679835f8c6d0232d68b6a5516024d36cda31ef2842e25cfa7e77a30df7e1  obsidian-installer/linux-x64/Obsidian-1.16.2
