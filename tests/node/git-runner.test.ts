@@ -8,6 +8,9 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { cleanTemps, commitAll, git, gitTry, hook, put, read, repo, runner, temp, text, bareRemote, clone } from '../helpers/git-sandbox';
 
+// Windows doesn't allow ':' in a file name, so that pathspec-magic name is only tried elsewhere.
+const colonName = process.platform === 'win32' ? [] : [':colon.md'];
+
 afterEach(cleanTemps);
 
 describe('nodeGitRunner', () => {
@@ -86,7 +89,7 @@ describe('nodeGitRunner', () => {
 
 	it('stagedHeads reads many files in one pass, and skips the content of a file over the read limit', async () => {
 		const root = repo();
-		const names = ['plain.md', 'Daily/2026 12 31.md', '-n.md', ':colon.md', 'a[1].md'];
+		const names = ['plain.md', 'Daily/2026 12 31.md', '-n.md', ...colonName, 'a[1].md'];
 		for (const n of names) put(root, n, `head of ${n} and more`);
 		put(root, 'big.bin', 'x'.repeat(5000));
 		const g = runner(root);
@@ -114,10 +117,10 @@ describe('nodeGitRunner', () => {
 		const root = repo();
 		put(root, 'keep.md', 'k');
 		commitAll(root);
-		for (const n of [':colon.md', '-n.md', 'a[1].md', 'a1.md']) put(root, n, n);
+		for (const n of [...colonName, '-n.md', 'a[1].md', 'a1.md']) put(root, n, n);
 		const g = runner(root);
 		await g.addAll();
-		await g.unstage([':colon.md', '-n.md', 'a[1].md']);
+		await g.unstage([...colonName, '-n.md', 'a[1].md']);
 		expect(await g.staged()).toEqual([{ code: 'A', path: 'a1.md' }]);
 	});
 
