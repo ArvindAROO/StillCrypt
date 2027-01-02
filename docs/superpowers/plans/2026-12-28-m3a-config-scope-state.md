@@ -1,5 +1,7 @@
 # StillCrypt M3a: config, scope and vault state, implementation plan
 
+**Status:** Done in commit 74acb6f (2026-12-28).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** M3a is the read-only half of the vault engine. It covers four things:

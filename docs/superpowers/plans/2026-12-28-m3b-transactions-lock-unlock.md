@@ -1,5 +1,7 @@
 # StillCrypt M3b: transactions, lock, unlock and password change, implementation plan
 
+**Status:** Done in commit 56db674 (2026-12-28).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** M3b is the writing half of the vault engine. It adds:

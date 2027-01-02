@@ -1,6 +1,6 @@
 # StillCrypt v1: design
 
-26 Dec 2026 - status: draft for approval (all open questions answered)
+26 Dec 2026 - status: approved; built through M6. Later decisions are dated where they are recorded.
 
 This document turns `StillCrypt write-up and requirements.md` (the "requirements doc") into a buildable design. It records every decision made in the design conversation. Where it differs from the requirements doc, this document wins, and the changes are listed in [Changes to the requirements](#changes-to-the-requirements). Calls made by the designer rather than the maintainer are marked *(designer's call)*.
 

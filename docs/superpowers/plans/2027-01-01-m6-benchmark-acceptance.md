@@ -1,5 +1,7 @@
 # M6: Benchmark and Acceptance Implementation Plan
 
+**Status:** Done in commit 288868f (2027-01-01).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Record the maintainer's cuts (no recovery key, no Check vault), add the missing acceptance tests with a table that maps every acceptance row to its test, and measure locking 5,000 notes.

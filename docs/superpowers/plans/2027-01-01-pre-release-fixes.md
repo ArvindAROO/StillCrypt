@@ -1,5 +1,7 @@
 # Pre-release fixes Implementation Plan
 
+**Status:** Done in commit fd6bf8e (2027-01-01); a Windows test fix followed in fb8e720 (2027-01-02).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Fix what the pre-release audit (2027-01-01) found: personal details in the repo, leaked test temp folders, Git-ignored folders being scanned and encrypted, tabs closed before the password is checked, loose panel state, loose types, the idle minutes field, and short names over long scopes.

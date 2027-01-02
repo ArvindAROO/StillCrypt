@@ -22,3 +22,12 @@ it('pins simple-git and debug exactly', () => {
 	expect(lock.packages['node_modules/simple-git']?.version).toBe('4.3.0');
 	expect(lock.packages['node_modules/debug']?.version).toBe('4.4.3');
 });
+
+// README, Development: every dependency is an exact version, the one package-lock.json installs.
+it('pins every dependency exactly, to the version the lock file installs', () => {
+	const pkg = JSON.parse(readFileSync('package.json', 'utf8')) as Pkg & { devDependencies: Record<string, string> };
+	const lock = JSON.parse(readFileSync('package-lock.json', 'utf8')) as Lock;
+	const all = { ...pkg.dependencies, ...pkg.devDependencies };
+	const loose = Object.entries(all).filter(([name, spec]) => spec !== lock.packages[`node_modules/${name}`]?.version);
+	expect(loose).toEqual([]);
+});

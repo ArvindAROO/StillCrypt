@@ -6,14 +6,15 @@ v1 is built in milestones. Each one ends in working, tested software, and each g
 
 | # | Milestone | Delivers | Spec sections |
 |---|---|---|---|
-| M0 | Obsidian behaviour spike (throwaway, by hand) | Answers to the six checks; design updated if 1, 3 or 5 fail | 17 |
-| M1 | Format and crypto core | Scaffold, FORMAT.md, Python reference and test vectors, TS keys, payload, containers, decrypt CLI | 5, 6, 7, 15 |
-| M2 | Footer | Link and tag recognition on @lezer/markdown, footer builder, rename mapping | 8 |
+| M0 | Obsidian behaviour spike (throwaway, by hand) (**done** 2026-12-27) | Answers to the six checks; design updated if 1, 3 or 5 fail | 17 |
+| M1 | Format and crypto core (**done** 2026-12-27) | Scaffold, FORMAT.md, Python reference and test vectors, TS keys, payload, containers, decrypt CLI | 5, 6, 7, 15 |
+| M2 | Footer (**done** 2026-12-27) | Link and tag recognition on @lezer/markdown, footer builder, rename mapping | 8 |
 | M3 | Vault engine (**done** 2026-12-28, as M3a and M3b) | stillcrypt.json, scope rules, vault state, transaction engine with recovery, Node FileStore, fault-injection tests, lock/unlock/password-change operations | 9, 10, 11 |
 | M4 | Obsidian plugin (**done** 2026-12-29, as M4a and M4b) | Side panel, open-note guard, device settings, idle lock, startup recovery, warning for files over 100 MiB that stay plaintext, wdio end-to-end tests | 9, 13, 16 e2e |
 | M5a | Git: commit and push (**done** 2026-12-31) | Git section in the panel, separate Commit and Push buttons, .gitattributes, .trash/ and history warnings | 12 (M5a decisions) |
 | M5b | Git: pull and discard (**done** 2027-01-01) | Pull, conflict copies, dot files kept per device, Discard, restoring stillcrypt.json from history (first-use join and the stillcrypt.json field merge dropped) | 12 |
 | M6 | Benchmark and acceptance (**done** 2027-01-01) | benchmark, acceptance tests and table (fsck and recovery key dropped, 2027-01-01) | 14, 16, requirements doc acceptance tests |
+| Fixes | Pre-release fixes (**done** 2027-01-01) | Git-ignored files left alone, password checked before open notes close, one panel activity state, attachments count, digits-only idle field, personal details scrubbed | 9, 11, 13 |
 | M7 | Release | release packaging | 5 |
 
 M0 is independent of M1 (M1 touches neither the footer nor the file swap), so the two can run in parallel. M0 must finish before M2 and M3 are planned.
@@ -38,7 +39,7 @@ Copy these by hand into a throwaway vault and record pass or fail with a note:
 
 ## M4 checks to verify explicitly (in real Obsidian)
 
-1. **Modified times after lock and unlock** (raised in the M3b review, 2026-12-28; the maintainer's decision is pending). Each swap renames a newly written file over the note, so every locked or unlocked note gets a new modified time (and on macOS a new created time). As a result, Obsidian's "sort by modified" and Dataview's `file.mtime` and `file.ctime` change on every cycle.
+1. **Modified times after lock and unlock** (raised in the M3b review, 2026-12-28; decided 2026-12-29: not restored, see the end of this item). Each swap renames a newly written file over the note, so every locked or unlocked note gets a new modified time (and on macOS a new created time). As a result, Obsidian's "sort by modified" and Dataview's `file.mtime` and `file.ctime` change on every cycle.
    - Verify how Obsidian reacts if StillCrypt restores the original modified time on the staged file before the rename. Does it still notice the swap and re-read the note, re-index links and refresh an open tab, or does an unchanged mtime make it skip the change?
    - Only then decide whether to restore modified times. Created time can't be restored from Node on macOS either way.
    - **Probe results (2026-12-29, `tests/e2e/probes/mtime.e2e.ts`, macOS arm64, Obsidian 1.13.4 and 1.16.2, the same on both).** The note was open in a tab; a changed copy was written to `.stillcrypt/staging/0` and renamed over it, and Obsidian was checked 3 s later:
@@ -51,14 +52,14 @@ Copy these by hand into a throwaway vault and record pass or fail with a note:
 
      So Obsidian notices a swap by size or modified time, not by contents: with both unchanged, it keeps showing the old text, in the cache and in the open editor. Lock and unlock always change a note's size (an encrypted note is always longer than its plaintext), so putting the mtime back would still be noticed for StillCrypt's own swaps; but it would rest on that, and an edit made by another tool with the mtime held would be missed the same way. Linux (inotify) and Windows are not probed yet. **Decided (2026-12-29): mtimes are not restored** (design section 13, M4b decisions): a password change keeps every encrypted file the same size, so a restored mtime would make Obsidian miss it.
 
-## Fixed in M4b: a vault from a newer StillCrypt (noted, 2026-12-29)
+## A vault from a newer StillCrypt (noted 2026-12-29; fixed in M4b, then removed 2027-01-01)
 
 Two machines share a vault through Git, and one has a newer StillCrypt. Both cases are safe today (nothing changes), but the panel's words are wrong or unhelpful:
 
 1. **Encrypted files from a newer StillCrypt** are refused, and the panel only says "unsupported format version: Alice.md".
 2. **A newer `stillcrypt.json`** shows as "stillcrypt.json is damaged". That's wrong, and it could push someone to "fix" a good file.
 
-Now (design section 13, M4b decisions): a newer `stillcrypt.json` shows "stillcrypt.json is from a newer StillCrypt", and such files get the card "Some files are from a newer StillCrypt" with their list, both saying to update StillCrypt on this device. The CLI says "from a newer StillCrypt: <path>".
+In M4b (design section 13, M4b decisions): a newer `stillcrypt.json` showed "stillcrypt.json is from a newer StillCrypt", and such files get the card "Some files are from a newer StillCrypt" with their list, both saying to update StillCrypt on this device, and the CLI said "from a newer StillCrypt: <path>". **Removed (2027-01-01)** as overengineered: a newer `stillcrypt.json` is now a bad config like any other, and a newer file a damaged header (design section 13, "No newer StillCrypt wording").
 
 ## M4 changes to M3 behaviour (decided 2026-12-28)
 

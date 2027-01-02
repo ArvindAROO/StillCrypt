@@ -1,5 +1,7 @@
 # M5b: Pull, discard and restore - Implementation Plan
 
+**Status:** Done in commit 369e811 (2027-01-01). Later: the field-by-field `stillcrypt.json` merge (`mergeConfig`) was dropped on 2027-01-01, so a `stillcrypt.json` changed on both sides can't merge (design section 12, M5b decisions); the newer-StillCrypt card in point 7 was removed the same day (design section 13).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Pull (with conflict copies and the stillcrypt.json field merge), Discard, and Restore stillcrypt.json from Git, in the panel's Git section.

@@ -1,5 +1,7 @@
 # StillCrypt M4a: the side panel, lock and unlock in Obsidian, implementation plan
 
+**Status:** Done in commit 06c02a1 (2026-12-29). Later: the modified-time probe led to the decision not to restore modified times (2026-12-29, design section 13, M4b decisions).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** M4a makes StillCrypt usable inside Obsidian. It adds:

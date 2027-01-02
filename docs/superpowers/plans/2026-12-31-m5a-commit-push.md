@@ -1,5 +1,7 @@
 # M5a: Commit and push from the panel - Implementation Plan
 
+**Status:** Done in commit ef39373 (2026-12-31).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** A Git section in the side panel with separate Commit and Push buttons that work only on a Locked vault, plus the `.trash/`, plaintext-history and `.gitattributes` cards inside it.

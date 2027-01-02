@@ -1,5 +1,7 @@
 # StillCrypt M4b: settings, remember, idle lock and change password, implementation plan
 
+**Status:** Done in commit 00c9e75 (2026-12-29). Later: Task 1's "newer StillCrypt" wording and cards were removed on 2027-01-01; a newer `stillcrypt.json` is a bad config and a newer file a damaged header (design section 13, "No newer StillCrypt wording").
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** M4b finishes the side panel. It adds:

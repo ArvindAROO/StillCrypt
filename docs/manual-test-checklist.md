@@ -55,6 +55,7 @@ Tick each line only when you saw what it says.
 - [ ] A pattern such as `../x` or `!Public` is named with its line ("Not saved: line N ...") and `stillcrypt.json` doesn't change.
 - [ ] With an exclude pattern `Public/**` and a note in `Public/`, a lock leaves that note in plaintext.
 - [ ] While locked, the settings are greyed out with "Unlock to change these".
+- [ ] While unlocked with **Encrypt attachments** off and an image in the vault, the toggle says "Turning this on encrypts N more files." with the right N; turning it on takes the line away.
 
 ## Remember and idle lock
 
@@ -63,6 +64,7 @@ Tick each line only when you saw what it says.
 - [ ] **Forget it**, or turning Remember off, brings the field back.
 - [ ] With **Lock after idle time** at 1 minute and the password remembered, leave Obsidian untouched (you can use other apps) for a little over a minute: a notice says it is locking, and the vault locks. Moving the mouse over Obsidian before then keeps it unlocked.
 - [ ] With idle lock on but nothing remembered yet, the hint says idle lock starts once the password is remembered, and nothing locks.
+- [ ] The idle minutes field takes digits only: typing `1e3` leaves `13`, `-10` leaves `10`. `2000` or `0` is put back, with "Idle time is 1 to 1440 minutes. Kept N." in red.
 
 ## Change password
 

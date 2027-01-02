@@ -1,5 +1,7 @@
 # Lock With a New Password Implementation Plan
 
+**Status:** Done in commit 0594e25 (2026-12-28).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** While a vault is fully unlocked, lock accepts a password that doesn't match `check` once the caller confirms it, and starts over under a new salt and key; the CLI exposes this as `stillcrypt lock --new-password`.

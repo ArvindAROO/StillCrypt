@@ -9,7 +9,7 @@ StillCrypt is a desktop Obsidian plugin that encrypts the notes in a vault in pl
 - **You choose what gets encrypted.** Include or exclude rules (for example, "everything except `Public/**`") decide which files are locked. Attachments are optional.
 - **No lock-in.** Every locked file can be decrypted on its own with just the password, by StillCrypt, by the bundled command-line tool, or by a few lines of code in any language. The format is published.
 
-> **Status: early development.** The file format, the encryption core, the vault engine and the command-line tools are done and tested (M1 to M3). The plugin's side panel can lock and unlock, change the password, and has its settings, Remember and idle lock (M4), and can commit, pull and push a locked vault and discard changes (M5). See [Roadmap](#roadmap). Don't use it on a vault you care about yet.
+> **Status: before the first release.** The file format, the encryption core, the vault engine and the command-line tools are done and tested (M1 to M3). The plugin's side panel can lock and unlock, change the password, and has its settings, Remember and idle lock (M4), and can commit, pull and push a locked vault and discard changes (M5). The benchmark and acceptance tests are done (M6). The release (M7) is next. See [Roadmap](#roadmap). Don't use it on a vault you care about yet.
 
 ---
 
@@ -173,7 +173,7 @@ node dist/tools/stillcrypt.mjs status path/to/vault --list   # plus one line per
 
 It exits 0 when all is well, 3 when it finds a problem (such as files locked with different salts, or a damaged header), and 1 for a bad `stillcrypt.json`.
 
-The same tool locks and unlocks, until the plugin arrives in M4:
+The same tool locks and unlocks without Obsidian:
 
 ```sh
 node dist/tools/stillcrypt.mjs lock    path/to/vault   # asks for the password (twice on first use)
@@ -237,7 +237,7 @@ These open real Obsidian windows on a temporary copy of `tests/e2e/vaults/basic`
 
 ### Dependencies
 
-Development dependencies are pinned to exact versions, and a new version is taken only once it is at least 14 days old. `.npmrc` sets `ignore-scripts=true`, so no package runs code at install time. That also skips this repo's own `version` script, so a version bump is `npm version <x> --ignore-scripts=false`. The end-to-end tooling (WebdriverIO, `wdio-obsidian-service`) is treated as untrusted: it is never bundled into `main.js` (CI checks), it runs with read-only CI permissions and no secrets, and the Obsidian versions it may download are listed in this repo, not fetched from its author.
+Every dependency, runtime and development, is pinned to an exact version (`.npmrc` sets `save-exact=true`, and a test checks `package.json` against `package-lock.json`). A new version is taken only once it is at least 14 days old; that is checked by hand. `.npmrc` also sets `ignore-scripts=true`, so no package runs code at install time. That also skips this repo's own `version` script, so a version bump is `npm version <x> --ignore-scripts=false`. The end-to-end tooling (WebdriverIO, `wdio-obsidian-service`) is treated as untrusted: it is never bundled into `main.js` (CI checks), it runs with read-only CI permissions and no secrets, and the Obsidian versions it may download are listed in this repo, not fetched from its author.
 
 Layout: `src/core/` holds the format, crypto, footer, config, scope rules, vault scan, transaction engine (`txn/`) and operations (`ops/`), with no Obsidian or Node dependencies. `src/node/` has the Node file access and process info. `src/plugin/` is the Obsidian layer. `tools/` has the CLIs. `reference/python/` is the independent implementation that also generates the test vectors.
 

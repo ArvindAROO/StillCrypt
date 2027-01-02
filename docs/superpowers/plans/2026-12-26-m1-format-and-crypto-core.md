@@ -1,5 +1,7 @@
 # StillCrypt M1: format and crypto core, implementation plan
 
+**Status:** Done in commit 05df16b (2026-12-27). Later: the consistency check (fsck) this plan mentions was dropped on 2027-01-01 (design section 14).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** A project scaffold plus an Obsidian-free core that encrypts and decrypts any file into the StillCrypt v1 format byte-for-byte as specified, proven against test vectors from an independent Python implementation, with a standalone decrypt CLI.
